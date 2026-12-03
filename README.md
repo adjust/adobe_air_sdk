@@ -161,30 +161,19 @@ adjustConfig.setLogLevel(AdjustLogLevel.SUPPRESS);    // disable all log output
 
 ### <a id="android-permissions"></a>Android permissions
 
-Adobe AIR does not take over the Android manifest entries of the Adjust SDK, so you need to add them to your app's descriptor file. Add the `android.permission.INTERNET` and `com.google.android.gms.permission.AD_ID` permissions and the Adjust lifecycle provider (replace `{YourAppPackageName}` with the package name of your app):
+The Adjust SDK includes the `com.google.android.gms.permission.AD_ID` and `android.permission.INTERNET` permissions by default. You can remove the `com.google.android.gms.permission.AD_ID` permission by adding a remove directive to your app's descriptor file if you need to make your app COPPA-compliant or if you don't target the Google Play Store.
 
 ```xml
 <android>
     <manifestAdditions>
         <![CDATA[
-            <manifest>
-                <uses-permission android:name="android.permission.INTERNET"/>
-                <uses-permission android:name="com.google.android.gms.permission.AD_ID"/>
-                <application>
-                    <provider
-                        android:name="com.adjust.sdk.SystemLifecycleContentProvider"
-                        android:authorities="{YourAppPackageName}.adjust-lifecycle-provider"
-                        android:exported="false" />
-                </application>
+            <manifest xmlns:tools="http://schemas.android.com/tools">
+                <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove"/>
             </manifest>
         ]]>
     </manifestAdditions>
 </android>
 ```
-
-**Important:** Without the lifecycle provider, the Adjust SDK does not notice that your app is in the foreground and does not track sessions.
-
-Leave the `com.google.android.gms.permission.AD_ID` permission out if you need to make your app COPPA-compliant or if you don't target the Google Play Store.
 
 See Google's [AdvertisingIdClient.Info](https://developers.google.com/android/reference/com/google/android/gms/ads/identifier/AdvertisingIdClient.Info#public-string-getid) documentation for more information about this permission.
 

@@ -20,6 +20,7 @@
 
 #### Changed
 - Updated the minimum supported iOS version to `15.0`.
+- Changed the way the native Android SDK gets into your app: the ANE now adds it (together with the signature library) as a Gradle dependency (`com.adjust.sdk:adjust-android`).
 - Replaced the `AdjustGPS` ANE with the `AdjustGoogleAdsIdentifier` ANE (`v2.0.0`, extension ID `com.adjust.googleadsidentifier`) and the `AdjustInstallRef` ANE with the `AdjustGoogleInstallReferrer` ANE (`v2.0.0`, extension ID `com.adjust.googleinstallreferrer`). The new ANEs add the current Google libraries to your app. If you are using the old ANEs, remove them and their extension IDs from your app.
 
 #### Native SDKs

@@ -1,5 +1,7 @@
 <platform xmlns="http://ns.adobe.com/air/extension/51.1">
-    <packagedDependencies>
-        <packagedDependency>adjust-android-signature.jar</packagedDependency>
-    </packagedDependencies>
+    <gradle>
+        <dependencies>
+            <dependency>implementation 'com.adjust.sdk:adjust-android:5.8.1'</dependency>
+        </dependencies>
+    </gradle>
 </platform>
