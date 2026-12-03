@@ -1530,7 +1530,7 @@ public class AdjustFunction implements FREFunction,
     }
 
     private FREObject GetAppTrackingStatus(FREContext freContext) {
-        freContext.dispatchStatusEventAsync("adjust_getAppTrackingStatus", "ADJ__NULL");
+        freContext.dispatchStatusEventAsync("adjust_getAppTrackingAuthorizationStatus", "ADJ__NULL");
         return null;
     }
 
@@ -1627,7 +1627,10 @@ public class AdjustFunction implements FREFunction,
 
             // no backoff wait [8]
             if (freObjects[8] != null) {
-                testOptions.noBackoffWait = freObjects[8].getAsBool();
+                boolean noBackoffWait = freObjects[8].getAsBool();
+                if (noBackoffWait) {
+                    testOptions.noBackoffWait = true;
+                }
             }
 
             // ignore system lifecycle bootstrap [12]

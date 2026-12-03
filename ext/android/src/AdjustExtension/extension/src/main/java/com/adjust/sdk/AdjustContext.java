@@ -52,7 +52,7 @@ public class AdjustContext extends FREContext {
     public static String VerifyAndTrackAppStorePurchase = "verifyAndTrackAppStorePurchase";
     public static String GetIdfa = "getIdfa";
     public static String GetIdfv = "getIdfv";
-    public static String GetAppTrackingStatus = "getAppTrackingStatus";
+    public static String GetAppTrackingStatus = "getAppTrackingAuthorizationStatus";
     public static String RequestAppTrackingAuthorization = "requestAppTrackingAuthorization";
     public static String UpdateSkanConversionValue = "updateSkanConversionValue";
     // android methods
