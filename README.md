@@ -13,6 +13,7 @@ This is the Adobe AIR SDK of Adjust™. You can read more about Adjust™ at [ad
    * [Android permissions](#android-permissions)
    * [Google Play Services](#google-play-services)
    * [Install referrer](#install-referrer)
+   * [App set ID](#app-set-id)
    * [SDK signature](#sdk-signature)
 * [Additional features](#additional-features)
    * [Send event information](#event-sending)
@@ -97,7 +98,7 @@ An example app is included in the [`example` directory](./example). You can use 
 
 The Adjust Adobe AIR SDK enables you to record attribution, events, and more in your Adobe AIR app. Follow the steps in this guide to set up your app to work with the Adjust SDK.
 
-> Before you begin: The Adjust SDK supports iOS 12 or later and Android API level 21 (Lollipop) or later.
+> Before you begin: The Adjust SDK supports iOS 15 or later and Android API level 21 (Lollipop) or later.
 
 ### <a id="sdk-get"></a>Get the SDK
 
@@ -160,17 +161,30 @@ adjustConfig.setLogLevel(AdjustLogLevel.SUPPRESS);    // disable all log output
 
 ### <a id="android-permissions"></a>Android permissions
 
-The Adjust SDK includes the `com.google.android.gms.AD_ID` and `android.permission.INTERNET` permissions by default. You can remove the `com.google.android.gms.AD_ID` permission by adding a remove directive to your app's descriptor file if you need to make your app COPPA-compliant or if you don't target the Google Play Store.
+Adobe AIR does not take over the Android manifest entries of the Adjust SDK, so you need to add them to your app's descriptor file. Add the `android.permission.INTERNET` and `com.google.android.gms.permission.AD_ID` permissions and the Adjust lifecycle provider (replace `{YourAppPackageName}` with the package name of your app):
 
 ```xml
-<manifestAdditions>
-    <![CDATA[
-        <manifest>
-            <uses-permission android:name="com.google.android.gms.AD_ID" tools:node="remove" />
-        </manifest>
-    ]]>
-</manifestAdditions>
+<android>
+    <manifestAdditions>
+        <![CDATA[
+            <manifest>
+                <uses-permission android:name="android.permission.INTERNET"/>
+                <uses-permission android:name="com.google.android.gms.permission.AD_ID"/>
+                <application>
+                    <provider
+                        android:name="com.adjust.sdk.SystemLifecycleContentProvider"
+                        android:authorities="{YourAppPackageName}.adjust-lifecycle-provider"
+                        android:exported="false" />
+                </application>
+            </manifest>
+        ]]>
+    </manifestAdditions>
+</android>
 ```
+
+**Important:** Without the lifecycle provider, the Adjust SDK does not notice that your app is in the foreground and does not track sessions.
+
+Leave the `com.google.android.gms.permission.AD_ID` permission out if you need to make your app COPPA-compliant or if you don't target the Google Play Store.
 
 See Google's [AdvertisingIdClient.Info](https://developers.google.com/android/reference/com/google/android/gms/ads/identifier/AdvertisingIdClient.Info#public-string-getid) documentation for more information about this permission.
 
@@ -178,65 +192,48 @@ See Google's [AdvertisingIdClient.Info](https://developers.google.com/android/re
 
 To allow the Adjust SDK to use the Google Advertising ID, you must integrate the [Google Play Services](https://developers.google.com/android/guides/setup).
 
-In case you don't already have Google Play Services added to your app (as part of some other ANE or in some other way) you can use `Google Play Services ANE`, which is provided by Adjust and is built to fit the needs of our SDK. You can find our Google Play Services ANE as part of release on our [releases page](https://github.com/adjust/adjust_air_sdk/releases).
+In case you don't already have Google Play Services added to your app (as part of some other ANE or in some other way) you can use the `AdjustGoogleAdsIdentifier` ANE, which is provided by Adjust. It adds the Google Play Services library needed by our SDK (`play-services-ads-identifier`) to your app. You can find the `AdjustGoogleAdsIdentifier` ANE as part of release on our [releases page](https://github.com/adjust/adjust_air_sdk/releases).
 
-You will need to import the downloaded ANE into your app, and the Google Play Services needed by our SDK will be added. After this, add the Google Play Services extension to app's descriptor file:
+You will need to import the downloaded ANE into your app. After this, add the extension to your app's descriptor file:
 
 ```xml
 <extensions>
     <!-- ... --->
-    <extensionID>com.adjust.gps</extensionID>
+    <extensionID>com.adjust.googleadsidentifier</extensionID>
     <!-- ... --->
 </extensions>
-```
-
-After integrating Google Play Services into your app, add the following lines to your app's Android manifest file as part of the `<manifest>` tag body:
-
-```xml
-<manifestAdditions>
-    <![CDATA[
-        <manifest>
-            <application>
-                <meta-data
-                    android:name="com.google.android.gms.version"
-                    android:value="@integer/google_play_services_version"/>
-            </application>
-        </manifest>
-    ]]>
-</manifestAdditions>
 ```
 
 ### <a id="install-referrer"></a>Install referrer
 
 In order to correctly attribute an install of your Android app to its source, Adjust needs information about the **install referrer**.
 
-In case you haven't added native install referrer dependency to your app (as part of some other ANE or in some other way), Adjust provides an install referrer ANE which is built to fit the needs of our SDK. You can find our Google install referrer ANE as part of the release on our [releases page](https://github.com/adjust/adjust_air_sdk/releases).
+In case you haven't added native install referrer dependency to your app (as part of some other ANE or in some other way), you can use the `AdjustGoogleInstallReferrer` ANE, which is provided by Adjust. It adds the Google Play Install Referrer library and the permission it needs to your app. You can find the `AdjustGoogleInstallReferrer` ANE as part of the release on our [releases page](https://github.com/adjust/adjust_air_sdk/releases).
 
-You will need to import the downloaded ANE into your app. After that, add the ANE extension to your app's descriptor file:
+You will need to import the downloaded ANE into your app. After that, add the extension to your app's descriptor file:
 
 ```xml
 <extensions>
     <!-- ... --->
-    <extensionID>com.adjust.installref</extensionID>
+    <extensionID>com.adjust.googleinstallreferrer</extensionID>
     <!-- ... --->
 </extensions>
 ```
 
-Also, make sure that you have added Android permission to allow the install referrer ANE to fetch install referrer data:
+### <a id="app-set-id"></a>App set ID
+
+To allow the Adjust SDK to read the Google app set ID, your app needs the Google `play-services-appset` library.
+
+In case you haven't added it to your app (as part of some other ANE or in some other way), you can use the `AdjustGoogleAppSet` ANE, which is provided by Adjust. You can find the `AdjustGoogleAppSet` ANE as part of the release on our [releases page](https://github.com/adjust/adjust_air_sdk/releases).
+
+You will need to import the downloaded ANE into your app. After that, add the extension to your app's descriptor file:
 
 ```xml
-<android> 
-    <manifestAdditions> 
-        <![CDATA[ 
-            <manifest>
-                <uses-permission android:name="com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE" />
-                <application>
-                    <! -- ... -- >
-                </application>
-            </manifest>
-        ]]> 
-    </manifestAdditions> 
-</android>
+<extensions>
+    <!-- ... --->
+    <extensionID>com.adjust.googleappset</extensionID>
+    <!-- ... --->
+</extensions>
 ```
 
 ### <a id="sdk-signature"></a>SDK signature
