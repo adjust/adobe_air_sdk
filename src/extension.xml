@@ -1,22 +1,22 @@
 <extension xmlns="http://ns.adobe.com/air/extension/51.1">
     <id>com.adjust.sdk</id>
-    <versionNumber>5.0.0</versionNumber>
+    <versionNumber>5.8.0</versionNumber>
     <platforms>
         <platform name="Android-ARM">
             <applicationDeployment>
-                <nativeLibrary>adjust-android.aar</nativeLibrary>
+                <nativeLibrary>adjust-android.jar</nativeLibrary>
                 <initializer>com.adjust.sdk.AdjustExtension</initializer>
             </applicationDeployment>
         </platform>
         <platform name="Android-ARM64">
             <applicationDeployment>
-                <nativeLibrary>adjust-android.aar</nativeLibrary>
+                <nativeLibrary>adjust-android.jar</nativeLibrary>
                 <initializer>com.adjust.sdk.AdjustExtension</initializer>
             </applicationDeployment>
         </platform>
         <platform name="Android-x86">
             <applicationDeployment>
-                <nativeLibrary>adjust-android.aar</nativeLibrary>
+                <nativeLibrary>adjust-android.jar</nativeLibrary>
                 <initializer>com.adjust.sdk.AdjustExtension</initializer>
             </applicationDeployment>
         </platform>

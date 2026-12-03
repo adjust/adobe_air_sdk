@@ -107,6 +107,27 @@ public class AdjustFunction implements FREFunction,
         if (functionName.equals(AdjustContext.GetLastDeeplink)) {
             return GetLastDeeplink(freContext);
         }
+        if (functionName.equals(AdjustContext.GetAdidWithTimeout)) {
+            return GetAdidWithTimeout(freContext, freObjects);
+        }
+        if (functionName.equals(AdjustContext.GetAttributionWithTimeout)) {
+            return GetAttributionWithTimeout(freContext, freObjects);
+        }
+        if (functionName.equals(AdjustContext.GetThirdPartySharingSettingsWithTimeout)) {
+            return GetThirdPartySharingSettingsWithTimeout(freContext, freObjects);
+        }
+        if (functionName.equals(AdjustContext.EndFirstSessionDelay)) {
+            return EndFirstSessionDelay();
+        }
+        if (functionName.equals(AdjustContext.EnableCoppaComplianceInDelay)) {
+            return EnableCoppaComplianceInDelay();
+        }
+        if (functionName.equals(AdjustContext.DisableCoppaComplianceInDelay)) {
+            return DisableCoppaComplianceInDelay();
+        }
+        if (functionName.equals(AdjustContext.SetExternalDeviceIdInDelay)) {
+            return SetExternalDeviceIdInDelay(freObjects);
+        }
         // android only methods
         if (functionName.equals(AdjustContext.TrackPlayStoreSubscription)) {
             return TrackPlayStoreSubscription(freObjects);
@@ -122,6 +143,12 @@ public class AdjustFunction implements FREFunction,
         }
         if (functionName.equals(AdjustContext.GetAmazonAdId)) {
             return GetAmazonAdId(freContext, freObjects);
+        }
+        if (functionName.equals(AdjustContext.EnablePlayStoreKidsComplianceInDelay)) {
+            return EnablePlayStoreKidsComplianceInDelay();
+        }
+        if (functionName.equals(AdjustContext.DisablePlayStoreKidsComplianceInDelay)) {
+            return DisablePlayStoreKidsComplianceInDelay();
         }
         // ios only methods
         if (functionName.equals(AdjustContext.TrackAppStoreSubscription)) {
@@ -393,6 +420,126 @@ public class AdjustFunction implements FREFunction,
                 boolean isPlayStoreKidsComplianceEnabled = freObjects[25].getAsBool();
                 if (isPlayStoreKidsComplianceEnabled) {
                     adjustConfig.enablePlayStoreKidsCompliance();
+                }
+            }
+
+            // first session delay [33]
+            if (freObjects[33] != null) {
+                boolean isFirstSessionDelayEnabled = freObjects[33].getAsBool();
+                if (isFirstSessionDelayEnabled) {
+                    adjustConfig.enableFirstSessionDelay();
+                }
+            }
+
+            // store name [34]
+            // store app ID [35]
+            if (freObjects[34] != null) {
+                String storeName = freObjects[34].getAsString();
+                if (storeName != null) {
+                    AdjustStoreInfo adjustStoreInfo = new AdjustStoreInfo(storeName);
+                    if (freObjects[35] != null) {
+                        String storeAppId = freObjects[35].getAsString();
+                        if (storeAppId != null) {
+                            adjustStoreInfo.setStoreAppId(storeAppId);
+                        }
+                    }
+                    adjustConfig.setStoreInfo(adjustStoreInfo);
+                }
+            }
+
+            // device IDs reading [36]
+            if (freObjects[36] != null) {
+                boolean isDeviceIdsReadingEnabled = freObjects[36].getAsBool();
+                if (!isDeviceIdsReadingEnabled) {
+                    adjustConfig.disableDeviceIdsReading();
+                }
+            }
+
+            // FB ID reading [37]
+            if (freObjects[37] != null) {
+                boolean isFbIdReadingEnabled = freObjects[37].getAsBool();
+                if (!isFbIdReadingEnabled) {
+                    adjustConfig.disableFbIdReading();
+                }
+            }
+
+            // remote trigger callback [38]
+            if (freObjects[38] != null) {
+                boolean isRemoteTriggerCallbackSet = freObjects[38].getAsBool();
+                if (isRemoteTriggerCallbackSet) {
+                    adjustConfig.setOnRemoteTriggerListener(new OnRemoteTriggerListener() {
+                        @Override
+                        public void onRemoteTrigger(AdjustRemoteTrigger remoteTrigger) {
+                            try {
+                                JSONObject response = new JSONObject();
+                                response.put("label", remoteTrigger.getLabel());
+                                response.put("payloadJson", remoteTrigger.getPayload() != null ?
+                                        remoteTrigger.getPayload().toString() : "{}");
+                                AdjustExtension.context.dispatchStatusEventAsync(
+                                        "adjust_remoteTriggerCallback",
+                                        response.toString());
+                            } catch (Exception e) {
+                                Log.e(AdjustExtension.LogTag, "" + e.getMessage());
+                            }
+                        }
+                    });
+                }
+            }
+
+            // third party sharing settings changed callback [39]
+            if (freObjects[39] != null) {
+                boolean isThirdPartySharingSettingsChangedCallbackSet = freObjects[39].getAsBool();
+                if (isThirdPartySharingSettingsChangedCallbackSet) {
+                    adjustConfig.setOnThirdPartySharingSettingsChangedListener(
+                            new OnThirdPartySharingSettingsChangedListener() {
+                        @Override
+                        public void onThirdPartySharingSettingsChanged(AdjustThirdPartySharingResult result) {
+                            String settings = result != null ? result.getThirdPartySharingSettingsJson() : null;
+                            AdjustExtension.context.dispatchStatusEventAsync(
+                                    "adjust_thirdPartySharingSettingsChangedCallback",
+                                    settings != null ? settings : "ADJ__NULL");
+                        }
+                    });
+                }
+            }
+
+            // app set ID reading [40]
+            if (freObjects[40] != null) {
+                boolean isAppSetIdReadingEnabled = freObjects[40].getAsBool();
+                if (!isAppSetIdReadingEnabled) {
+                    adjustConfig.disableAppSetIdReading();
+                }
+            }
+
+            // Google advertising ID reading [41]
+            if (freObjects[41] != null) {
+                boolean isGoogleAdIdReadingEnabled = freObjects[41].getAsBool();
+                if (!isGoogleAdIdReadingEnabled) {
+                    adjustConfig.disableGoogleAdIdReading();
+                }
+            }
+
+            // Android ID reading [42]
+            if (freObjects[42] != null) {
+                boolean isAndroidIdReadingEnabled = freObjects[42].getAsBool();
+                if (!isAndroidIdReadingEnabled) {
+                    adjustConfig.disableAndroidIdReading();
+                }
+            }
+
+            // Fire advertising ID reading [43]
+            if (freObjects[43] != null) {
+                boolean isFireAdIdReadingEnabled = freObjects[43].getAsBool();
+                if (!isFireAdIdReadingEnabled) {
+                    adjustConfig.disableFireAdIdReading();
+                }
+            }
+
+            // device IDs from plugins reading [44]
+            if (freObjects[44] != null) {
+                boolean isDeviceIdsFromPluginsReadingEnabled = freObjects[44].getAsBool();
+                if (!isDeviceIdsFromPluginsReadingEnabled) {
+                    adjustConfig.disableDeviceIdsFromPluginsReading();
                 }
             }
 
@@ -714,6 +861,12 @@ public class AdjustFunction implements FREFunction,
                 deeplink = freObjects[0].getAsString();
             }
             AdjustDeeplink adjustDeeplink = new AdjustDeeplink(Uri.parse(deeplink));
+            if (freObjects[1] != null) {
+                String referrer = freObjects[1].getAsString();
+                if (referrer != null) {
+                    adjustDeeplink.setReferrer(Uri.parse(referrer));
+                }
+            }
             Adjust.processDeeplink(adjustDeeplink, freContext.getActivity());
         } catch (Exception e) {
             Log.e(AdjustExtension.LogTag, "" + e.getMessage());
@@ -729,6 +882,12 @@ public class AdjustFunction implements FREFunction,
                 deeplink = freObjects[0].getAsString();
             }
             AdjustDeeplink adjustDeeplink = new AdjustDeeplink(Uri.parse(deeplink));
+            if (freObjects[1] != null) {
+                String referrer = freObjects[1].getAsString();
+                if (referrer != null) {
+                    adjustDeeplink.setReferrer(Uri.parse(referrer));
+                }
+            }
             Adjust.processAndResolveDeeplink(
                     adjustDeeplink,
                     freContext.getActivity(),
@@ -900,7 +1059,8 @@ public class AdjustFunction implements FREFunction,
                         + "costType==" + attribution.costType + "__"
                         + "costAmount==" + (attribution.costAmount.isNaN() ? "" : attribution.costAmount.toString()) + "__"
                         + "costCurrency==" + attribution.costCurrency + "__"
-                        + "fbInstallReferrer==" + attribution.fbInstallReferrer;
+                        + "fbInstallReferrer==" + attribution.fbInstallReferrer + "__"
+                        + "jsonResponse==" + attribution.jsonResponse;
                 freContext.dispatchStatusEventAsync("adjust_getAttribution", response);
             }
         });
@@ -932,6 +1092,108 @@ public class AdjustFunction implements FREFunction,
                         deeplink != null ? deeplink.toString() : "ADJ__NULL");
             }
         });
+
+        return null;
+    }
+
+    private FREObject GetAdidWithTimeout(final FREContext freContext, FREObject[] freObjects) {
+        try {
+            long timeout = freObjects[0].getAsInt();
+            Adjust.getAdidWithTimeout(freContext.getActivity(), timeout, new OnAdidReadListener() {
+                @Override
+                public void onAdidRead(String adid) {
+                    freContext.dispatchStatusEventAsync(
+                            "adjust_getAdidWithTimeout",
+                            adid != null ? adid : "ADJ__NULL");
+                }
+            });
+        } catch (Exception e) {
+            Log.e(AdjustExtension.LogTag, "" + e.getMessage());
+        }
+
+        return null;
+    }
+
+    private FREObject GetAttributionWithTimeout(final FREContext freContext, FREObject[] freObjects) {
+        try {
+            long timeout = freObjects[0].getAsInt();
+            Adjust.getAttributionWithTimeout(freContext.getActivity(), timeout, new OnAttributionReadListener() {
+                @Override
+                public void onAttributionRead(AdjustAttribution attribution) {
+                    if (attribution == null) {
+                        freContext.dispatchStatusEventAsync("adjust_getAttributionWithTimeout", "ADJ__NULL");
+                        return;
+                    }
+
+                    String response = "trackerToken==" + attribution.trackerToken + "__"
+                            + "trackerName==" + attribution.trackerName + "__"
+                            + "campaign==" + attribution.campaign + "__"
+                            + "network==" + attribution.network + "__"
+                            + "creative==" + attribution.creative + "__"
+                            + "adgroup==" + attribution.adgroup + "__"
+                            + "clickLabel==" + attribution.clickLabel + "__"
+                            + "costType==" + attribution.costType + "__"
+                            + "costAmount==" + (attribution.costAmount.isNaN() ? "" : attribution.costAmount.toString()) + "__"
+                            + "costCurrency==" + attribution.costCurrency + "__"
+                            + "fbInstallReferrer==" + attribution.fbInstallReferrer + "__"
+                            + "jsonResponse==" + attribution.jsonResponse;
+                    freContext.dispatchStatusEventAsync("adjust_getAttributionWithTimeout", response);
+                }
+            });
+        } catch (Exception e) {
+            Log.e(AdjustExtension.LogTag, "" + e.getMessage());
+        }
+
+        return null;
+    }
+
+    private FREObject GetThirdPartySharingSettingsWithTimeout(final FREContext freContext, FREObject[] freObjects) {
+        try {
+            long timeout = freObjects[0].getAsInt();
+            Adjust.getThirdPartySharingSettingsWithTimeout(
+                    freContext.getActivity(),
+                    timeout,
+                    new OnThirdPartySharingSettingsReadListener() {
+                @Override
+                public void onThirdPartySharingSettingsRead(AdjustThirdPartySharingResult result) {
+                    String settings = result != null ? result.getThirdPartySharingSettingsJson() : null;
+                    freContext.dispatchStatusEventAsync(
+                            "adjust_getThirdPartySharingSettingsWithTimeout",
+                            settings != null ? settings : "ADJ__NULL");
+                }
+            });
+        } catch (Exception e) {
+            Log.e(AdjustExtension.LogTag, "" + e.getMessage());
+        }
+
+        return null;
+    }
+
+    private FREObject EndFirstSessionDelay() {
+        Adjust.endFirstSessionDelay();
+        return null;
+    }
+
+    private FREObject EnableCoppaComplianceInDelay() {
+        Adjust.enableCoppaComplianceInDelay();
+        return null;
+    }
+
+    private FREObject DisableCoppaComplianceInDelay() {
+        Adjust.disableCoppaComplianceInDelay();
+        return null;
+    }
+
+    private FREObject SetExternalDeviceIdInDelay(FREObject[] freObjects) {
+        try {
+            String externalDeviceId = null;
+            if (freObjects[0] != null) {
+                externalDeviceId = freObjects[0].getAsString();
+            }
+            Adjust.setExternalDeviceIdInDelay(externalDeviceId);
+        } catch (Exception e) {
+            Log.e(AdjustExtension.LogTag, "" + e.getMessage());
+        }
 
         return null;
     }
@@ -1231,6 +1493,16 @@ public class AdjustFunction implements FREFunction,
         return null;
     }
 
+    private FREObject EnablePlayStoreKidsComplianceInDelay() {
+        Adjust.enablePlayStoreKidsComplianceInDelay();
+        return null;
+    }
+
+    private FREObject DisablePlayStoreKidsComplianceInDelay() {
+        Adjust.disablePlayStoreKidsComplianceInDelay();
+        return null;
+    }
+
     // ios only
 
     private FREObject TrackAppStoreSubscription() {
@@ -1258,7 +1530,7 @@ public class AdjustFunction implements FREFunction,
     }
 
     private FREObject GetAppTrackingStatus(FREContext freContext) {
-        freContext.dispatchStatusEventAsync("adjust_getAppTrackingStatus", "ADJ__NULL");
+        freContext.dispatchStatusEventAsync("adjust_getAppTrackingAuthorizationStatus", "ADJ__NULL");
         return null;
     }
 
@@ -1355,7 +1627,10 @@ public class AdjustFunction implements FREFunction,
 
             // no backoff wait [8]
             if (freObjects[8] != null) {
-                testOptions.noBackoffWait = freObjects[8].getAsBool();
+                boolean noBackoffWait = freObjects[8].getAsBool();
+                if (noBackoffWait) {
+                    testOptions.noBackoffWait = true;
+                }
             }
 
             // ignore system lifecycle bootstrap [12]
@@ -1400,7 +1675,8 @@ public class AdjustFunction implements FREFunction,
                 + "costType==" + attribution.costType + "__"
                 + "costAmount==" + (attribution.costAmount.isNaN() ? "" : attribution.costAmount.toString()) + "__"
                 + "costCurrency==" + attribution.costCurrency  + "__"
-                + "fbInstallReferrer==" + attribution.fbInstallReferrer;
+                + "fbInstallReferrer==" + attribution.fbInstallReferrer + "__"
+                + "jsonResponse==" + attribution.jsonResponse;
         AdjustExtension.context.dispatchStatusEventAsync("adjust_attributionCallback", response);
     }
 

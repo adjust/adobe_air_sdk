@@ -1,0 +1,7 @@
+<platform xmlns="http://ns.adobe.com/air/extension/51.1">
+    <gradle>
+        <dependencies>
+            <dependency>implementation 'com.google.android.gms:play-services-ads-identifier:18.2.0'</dependency>
+        </dependencies>
+    </gradle>
+</platform>

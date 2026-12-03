@@ -20,7 +20,7 @@ BOOL shouldLaunchDeferredDeeplink = YES;
 #pragma mark - Common methods
 
 FREObject ADJinitSdk(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]) {
-    if (argc == 33) {
+    if (argc == 46) {
         NSString *appToken = nil;
         NSString *environment = nil;
         NSString *strLogLevel = nil;
@@ -142,6 +142,16 @@ FREObject ADJinitSdk(FREContext ctx, void* funcData, uint32_t argc, FREObject ar
         if (argv[32] != nil) {
             FREGetObjectAsNativeBool(argv[32], &isSkanUpdatedCallbackImplemented);
         }
+        // remote trigger callback [38]
+        BOOL isRemoteTriggerCallbackImplemented = NO;
+        if (argv[38] != nil) {
+            FREGetObjectAsNativeBool(argv[38], &isRemoteTriggerCallbackImplemented);
+        }
+        // third party sharing settings changed callback [39]
+        BOOL isThirdPartySharingSettingsChangedCallbackImplemented = NO;
+        if (argv[39] != nil) {
+            FREGetObjectAsNativeBool(argv[39], &isThirdPartySharingSettingsChangedCallbackImplemented);
+        }
         
         // set callbacks if needed
         if (isAttributionCallbackImplemented
@@ -150,7 +160,9 @@ FREObject ADJinitSdk(FREContext ctx, void* funcData, uint32_t argc, FREObject ar
             || isSessionSuccessCallbackImplemented
             || isSessionFailureCallbackImplemented
             || isDeferredDeeplinkCallbackImplemented
-            || isSkanUpdatedCallbackImplemented) {
+            || isSkanUpdatedCallbackImplemented
+            || isRemoteTriggerCallbackImplemented
+            || isThirdPartySharingSettingsChangedCallbackImplemented) {
             [adjustConfig setDelegate:
              [AdjustSdkDelegate getInstanceWithSwizzleOfAttributionCallback:isAttributionCallbackImplemented
                                                        eventSuccessCallback:isEventSuccessCallbackImplemented
@@ -159,6 +171,8 @@ FREObject ADJinitSdk(FREContext ctx, void* funcData, uint32_t argc, FREObject ar
                                                      sessionFailureCallback:isSessionFailureCallbackImplemented
                                                    deferredDeeplinkCallback:isDeferredDeeplinkCallbackImplemented
                                                         skanUpdatedCallback:isSkanUpdatedCallbackImplemented
+                                                      remoteTriggerCallback:isRemoteTriggerCallbackImplemented
+                                   thirdPartySharingSettingsChangedCallback:isThirdPartySharingSettingsChangedCallbackImplemented
                                                shouldLaunchDeferredDeeplink:shouldLaunchDeferredDeeplink
                                                              withFREContext:&adjustFREContext]];
         }
@@ -228,6 +242,55 @@ FREObject ADJinitSdk(FREContext ctx, void* funcData, uint32_t argc, FREObject ar
             int attConsentWaitingInterval;
             FREGetObjectAsInt32(argv[31], &attConsentWaitingInterval);
             [adjustConfig setAttConsentWaitingInterval:attConsentWaitingInterval];
+        }
+        // first session delay [33]
+        if (argv[33] != nil) {
+            BOOL isFirstSessionDelayEnabled = NO;
+            FREGetObjectAsNativeBool(argv[33], &isFirstSessionDelayEnabled);
+            if (YES == isFirstSessionDelayEnabled) {
+                [adjustConfig enableFirstSessionDelay];
+            }
+        }
+        // store name [34]
+        // store app ID [35]
+        if (argv[34] != nil) {
+            NSString *storeName = nil;
+            FREGetObjectAsNativeString(argv[34], &storeName);
+            if (storeName != nil) {
+                ADJStoreInfo *adjustStoreInfo = [[ADJStoreInfo alloc] initWithStoreName:storeName];
+                if (argv[35] != nil) {
+                    NSString *storeAppId = nil;
+                    FREGetObjectAsNativeString(argv[35], &storeAppId);
+                    if (storeAppId != nil) {
+                        [adjustStoreInfo setStoreAppId:storeAppId];
+                    }
+                }
+                [adjustConfig setStoreInfo:adjustStoreInfo];
+            }
+        }
+        // device IDs reading [36]
+        if (argv[36] != nil) {
+            BOOL isDeviceIdsReadingEnabled = YES;
+            FREGetObjectAsNativeBool(argv[36], &isDeviceIdsReadingEnabled);
+            if (NO == isDeviceIdsReadingEnabled) {
+                [adjustConfig disableDeviceIdsReading];
+            }
+        }
+        // FB ID reading [37]
+        if (argv[37] != nil) {
+            BOOL isFbIdReadingEnabled = YES;
+            FREGetObjectAsNativeBool(argv[37], &isFbIdReadingEnabled);
+            if (NO == isFbIdReadingEnabled) {
+                [adjustConfig disableFbIdReading];
+            }
+        }
+        // ATT usage [45]
+        if (argv[45] != nil) {
+            BOOL isAppTrackingTransparencyUsageEnabled = YES;
+            FREGetObjectAsNativeBool(argv[45], &isAppTrackingTransparencyUsageEnabled);
+            if (NO == isAppTrackingTransparencyUsageEnabled) {
+                [adjustConfig disableAppTrackingTransparencyUsage];
+            }
         }
 
         [Adjust initSdk:adjustConfig];
@@ -553,12 +616,20 @@ FREObject ADJtrackMeasurementConsent(FREContext ctx, void* funcData, uint32_t ar
 }
 
 FREObject ADJprocessDeeplink(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]) {
-    if (argc == 1) {
+    if (argc == 2) {
         // deeplink [0]
         if (argv[0] != nil) {
             NSString *deeplink = nil;
             FREGetObjectAsNativeString(argv[0], &deeplink);
             ADJDeeplink *adjustDeeplink = [[ADJDeeplink alloc] initWithDeeplink:[NSURL URLWithString:deeplink]];
+            // referrer [1]
+            if (argv[1] != nil) {
+                NSString *referrer = nil;
+                FREGetObjectAsNativeString(argv[1], &referrer);
+                if (referrer != nil) {
+                    [adjustDeeplink setReferrer:[NSURL URLWithString:referrer]];
+                }
+            }
             [Adjust processDeeplink:adjustDeeplink];
         }
     } else {
@@ -571,12 +642,20 @@ FREObject ADJprocessDeeplink(FREContext ctx, void* funcData, uint32_t argc, FREO
 }
 
 FREObject ADJprocessAndResolveDeeplink(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]) {
-    if (argc == 1) {
+    if (argc == 2) {
         // deeplink [0]
         if (argv[0] != nil) {
             NSString *deeplink = nil;
             FREGetObjectAsNativeString(argv[0], &deeplink);
             ADJDeeplink *adjustDeeplink = [[ADJDeeplink alloc] initWithDeeplink:[NSURL URLWithString:deeplink]];
+            // referrer [1]
+            if (argv[1] != nil) {
+                NSString *referrer = nil;
+                FREGetObjectAsNativeString(argv[1], &referrer);
+                if (referrer != nil) {
+                    [adjustDeeplink setReferrer:[NSURL URLWithString:referrer]];
+                }
+            }
             [Adjust processAndResolveDeeplink:adjustDeeplink withCompletionHandler:^(NSString * _Nullable resolvedLink) {
                 const char* cResponseData = [resolvedLink UTF8String];
                 FREDispatchStatusEventAsync(ctx,
@@ -758,8 +837,11 @@ FREObject ADJgetAttribution(FREContext ctx, void* funcData, uint32_t argc, FREOb
             if (attribution == nil) {
                 strAttribution = @"ADJ_NULL";
             } else {
+                NSData *jsonData = [NSJSONSerialization dataWithJSONObject:attribution.jsonResponse 
+                                                       options:0
+                                                         error:nil];
                 strAttribution =
-                [NSString stringWithFormat:@"%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@",
+                [NSString stringWithFormat:@"%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@",
                  @"trackerToken", attribution.trackerToken,
                  @"trackerName", attribution.trackerName,
                  @"campaign", attribution.campaign,
@@ -769,7 +851,8 @@ FREObject ADJgetAttribution(FREContext ctx, void* funcData, uint32_t argc, FREOb
                  @"clickLabel", attribution.clickLabel,
                  @"costType", attribution.costType,
                  @"costAmount", attribution.costAmount == nil ? nil : [attribution.costAmount stringValue],
-                 @"costCurrency", attribution.costCurrency];
+                 @"costCurrency", attribution.costCurrency,
+                 @"jsonResponse", [[NSString alloc] initWithData:jsonData encoding:NSUTF8StringEncoding]];
             }
             const char* cResponseData = [strAttribution UTF8String];
             FREDispatchStatusEventAsync(ctx,
@@ -816,6 +899,140 @@ FREObject ADJgetLastDeeplink(FREContext ctx, void* funcData, uint32_t argc, FREO
         NSLog(@"AdjustFunction: Bridge 'getSdkVersion' method triggered with wrong number of arguments");
     }
     
+    FREObject returnValue;
+    FRENewObjectFromBool(true, &returnValue);
+    return returnValue;
+}
+
+FREObject ADJgetAdidWithTimeout(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]) {
+    if (argc == 1) {
+        int timeout = 0;
+        FREGetObjectAsInt32(argv[0], &timeout);
+        [Adjust adidWithTimeout:timeout completionHandler:^(NSString * _Nullable adid) {
+            NSString *strAdid = adid != nil ? adid : @"ADJ__NULL";
+            const char* cResponseData = [strAdid UTF8String];
+            FREDispatchStatusEventAsync(ctx,
+                    (const uint8_t *)"adjust_getAdidWithTimeout",
+                    (const uint8_t *)cResponseData);
+        }];
+    } else {
+        NSLog(@"AdjustFunction: Bridge 'getAdidWithTimeout' method triggered with wrong number of arguments");
+    }
+
+    FREObject returnValue;
+    FRENewObjectFromBool(true, &returnValue);
+    return returnValue;
+}
+
+FREObject ADJgetAttributionWithTimeout(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]) {
+    if (argc == 1) {
+        int timeout = 0;
+        FREGetObjectAsInt32(argv[0], &timeout);
+        [Adjust attributionWithTimeout:timeout completionHandler:^(ADJAttribution * _Nullable attribution) {
+            NSString *strAttribution = nil;
+            if (attribution == nil) {
+                strAttribution = @"ADJ__NULL";
+            } else {
+                NSData *jsonData = [NSJSONSerialization dataWithJSONObject:attribution.jsonResponse
+                                                                   options:0
+                                                                     error:nil];
+                strAttribution =
+                [NSString stringWithFormat:@"%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@",
+                 @"trackerToken", attribution.trackerToken,
+                 @"trackerName", attribution.trackerName,
+                 @"campaign", attribution.campaign,
+                 @"network", attribution.network,
+                 @"creative", attribution.creative,
+                 @"adgroup", attribution.adgroup,
+                 @"clickLabel", attribution.clickLabel,
+                 @"costType", attribution.costType,
+                 @"costAmount", attribution.costAmount == nil ? nil : [attribution.costAmount stringValue],
+                 @"costCurrency", attribution.costCurrency,
+                 @"jsonResponse", [[NSString alloc] initWithData:jsonData encoding:NSUTF8StringEncoding]];
+            }
+            const char* cResponseData = [strAttribution UTF8String];
+            FREDispatchStatusEventAsync(ctx,
+                    (const uint8_t *)"adjust_getAttributionWithTimeout",
+                    (const uint8_t *)cResponseData);
+        }];
+    } else {
+        NSLog(@"AdjustFunction: Bridge 'getAttributionWithTimeout' method triggered with wrong number of arguments");
+    }
+
+    FREObject returnValue;
+    FRENewObjectFromBool(true, &returnValue);
+    return returnValue;
+}
+
+FREObject ADJgetThirdPartySharingSettingsWithTimeout(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]) {
+    if (argc == 1) {
+        int timeout = 0;
+        FREGetObjectAsInt32(argv[0], &timeout);
+        [Adjust thirdPartySharingSettingsWithTimeout:timeout
+                                   completionHandler:^(ADJThirdPartySharingResult * _Nullable result) {
+            NSString *settings = result.thirdPartySharingSettingsJson;
+            NSString *strSettings = settings != nil ? settings : @"ADJ__NULL";
+            const char* cResponseData = [strSettings UTF8String];
+            FREDispatchStatusEventAsync(ctx,
+                    (const uint8_t *)"adjust_getThirdPartySharingSettingsWithTimeout",
+                    (const uint8_t *)cResponseData);
+        }];
+    } else {
+        NSLog(@"AdjustFunction: Bridge 'getThirdPartySharingSettingsWithTimeout' method triggered with wrong number of arguments");
+    }
+
+    FREObject returnValue;
+    FRENewObjectFromBool(true, &returnValue);
+    return returnValue;
+}
+
+FREObject ADJendFirstSessionDelay(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]) {
+    if (argc == 0) {
+        [Adjust endFirstSessionDelay];
+    } else {
+        NSLog(@"AdjustFunction: Bridge 'endFirstSessionDelay' method triggered with wrong number of arguments");
+    }
+
+    FREObject returnValue;
+    FRENewObjectFromBool(true, &returnValue);
+    return returnValue;
+}
+
+FREObject ADJenableCoppaComplianceInDelay(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]) {
+    if (argc == 0) {
+        [Adjust enableCoppaComplianceInDelay];
+    } else {
+        NSLog(@"AdjustFunction: Bridge 'enableCoppaComplianceInDelay' method triggered with wrong number of arguments");
+    }
+
+    FREObject returnValue;
+    FRENewObjectFromBool(true, &returnValue);
+    return returnValue;
+}
+
+FREObject ADJdisableCoppaComplianceInDelay(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]) {
+    if (argc == 0) {
+        [Adjust disableCoppaComplianceInDelay];
+    } else {
+        NSLog(@"AdjustFunction: Bridge 'disableCoppaComplianceInDelay' method triggered with wrong number of arguments");
+    }
+
+    FREObject returnValue;
+    FRENewObjectFromBool(true, &returnValue);
+    return returnValue;
+}
+
+FREObject ADJsetExternalDeviceIdInDelay(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]) {
+    if (argc == 1) {
+        NSString *externalDeviceId = nil;
+        if (argv[0] != nil) {
+            FREGetObjectAsNativeString(argv[0], &externalDeviceId);
+        }
+        [Adjust setExternalDeviceIdInDelay:externalDeviceId];
+    } else {
+        NSLog(@"AdjustFunction: Bridge 'setExternalDeviceIdInDelay' method triggered with wrong number of arguments");
+    }
+
     FREObject returnValue;
     FRENewObjectFromBool(true, &returnValue);
     return returnValue;
@@ -1205,6 +1422,18 @@ FREObject ADJgetAmazonAdId(FREContext ctx, void* funcData, uint32_t argc, FREObj
             (const uint8_t *)"adjust_getAmazonAdId",
             (const uint8_t *)cResponseData);
 
+    FREObject returnValue;
+    FRENewObjectFromBool(true, &returnValue);
+    return returnValue;
+}
+
+FREObject ADJenablePlayStoreKidsComplianceInDelay(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]) {
+    FREObject returnValue;
+    FRENewObjectFromBool(true, &returnValue);
+    return returnValue;
+}
+
+FREObject ADJdisablePlayStoreKidsComplianceInDelay(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]) {
     FREObject returnValue;
     FRENewObjectFromBool(true, &returnValue);
     return returnValue;

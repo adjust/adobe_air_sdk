@@ -1,0 +1,7 @@
+<platform xmlns="http://ns.adobe.com/air/extension/51.1">
+    <gradle>
+        <dependencies>
+            <dependency>implementation 'com.android.installreferrer:installreferrer:2.2'</dependency>
+        </dependencies>
+    </gradle>
+</platform>

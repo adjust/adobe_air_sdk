@@ -1,0 +1,28 @@
+<extension xmlns="http://ns.adobe.com/air/extension/51.1">
+    <id>com.adjust.googleadsidentifier</id>
+    <versionNumber>2.0.0</versionNumber>
+    <platforms>
+        <platform name="Android-ARM">
+            <applicationDeployment>
+                <nativeLibrary>AdjustGoogleAdsIdentifier.jar</nativeLibrary>
+                <initializer>com.adjust.googleadsidentifier.AdjustGoogleAdsIdentifierExtension</initializer>
+            </applicationDeployment>
+        </platform>
+        <platform name="Android-ARM64">
+            <applicationDeployment>
+                <nativeLibrary>AdjustGoogleAdsIdentifier.jar</nativeLibrary>
+                <initializer>com.adjust.googleadsidentifier.AdjustGoogleAdsIdentifierExtension</initializer>
+            </applicationDeployment>
+        </platform>
+        <platform name="Android-x86">
+            <applicationDeployment>
+                <nativeLibrary>AdjustGoogleAdsIdentifier.jar</nativeLibrary>
+                <initializer>com.adjust.googleadsidentifier.AdjustGoogleAdsIdentifierExtension</initializer>
+            </applicationDeployment>
+        </platform>
+
+        <platform name="default">
+            <applicationDeployment/>
+        </platform>
+    </platforms>
+</extension>

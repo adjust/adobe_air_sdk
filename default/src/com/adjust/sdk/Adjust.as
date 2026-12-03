@@ -103,6 +103,34 @@ package com.adjust.sdk {
             trace("Adjust: Adjust.getLastDeeplink called");
         }
 
+        public static function getAdidWithTimeout(timeoutMs:int, callback:Function):void {
+            trace("Adjust: Adjust.getAdidWithTimeout called");
+        }
+
+        public static function getAttributionWithTimeout(timeoutMs:int, callback:Function):void {
+            trace("Adjust: Adjust.getAttributionWithTimeout called");
+        }
+
+        public static function getThirdPartySharingSettingsWithTimeout(timeoutMs:int, callback:Function):void {
+            trace("Adjust: Adjust.getThirdPartySharingSettingsWithTimeout called");
+        }
+
+        public static function endFirstSessionDelay():void {
+            trace("Adjust: Adjust.endFirstSessionDelay called");
+        }
+
+        public static function enableCoppaComplianceInDelay():void {
+            trace("Adjust: Adjust.enableCoppaComplianceInDelay called");
+        }
+
+        public static function disableCoppaComplianceInDelay():void {
+            trace("Adjust: Adjust.disableCoppaComplianceInDelay called");
+        }
+
+        public static function setExternalDeviceIdInDelay(externalDeviceId:String):void {
+            trace("Adjust: Adjust.setExternalDeviceIdInDelay called");
+        }
+
         // ios only
 
         public static function trackAppStoreSubscription(adjustAppStoreSubscription:AdjustAppStoreSubscription):void {
@@ -129,12 +157,20 @@ package com.adjust.sdk {
             trace("Adjust: Adjust.getIdfv called");
         }
 
-        public static function getAppTrackingStatus(callback:Function):void {
-            trace("Adjust: Adjust.getAppTrackingStatus called");
+        public static function getAppTrackingAuthorizationStatus(callback:Function):void {
+            trace("Adjust: Adjust.getAppTrackingAuthorizationStatus called");
         }
 
         public static function requestAppTrackingAuthorization(callback:Function):void {
             trace("Adjust: Adjust.requestAppTrackingAuthorization called");
+        }
+
+        public static function updateSkanConversionValue(
+            conversionValue:int,
+            coarseValue:String,
+            lockWindow:Boolean,
+            callback:Function):void {
+            trace("Adjust: Adjust.updateSkanConversionValue called");
         }
 
         // android only
@@ -161,6 +197,14 @@ package com.adjust.sdk {
 
         public static function getAmazonAdId(callback:Function):void {
             trace("Adjust: Adjust.getAmazonAdId called");
+        }
+
+        public static function enablePlayStoreKidsComplianceInDelay():void {
+            trace("Adjust: Adjust.enablePlayStoreKidsComplianceInDelay called");
+        }
+
+        public static function disablePlayStoreKidsComplianceInDelay():void {
+            trace("Adjust: Adjust.disablePlayStoreKidsComplianceInDelay called");
         }
 
         // testing only

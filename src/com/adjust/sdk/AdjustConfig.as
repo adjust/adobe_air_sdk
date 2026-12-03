@@ -11,6 +11,10 @@ package com.adjust.sdk {
         private var isDeferredDeeplinkOpeningEnabled:Boolean;
         private var isCostDataInAttributionEnabled:Boolean;
         private var isDeviceIdsReadingOnceEnabled:Boolean;
+        private var isFirstSessionDelayEnabled:Boolean;
+        private var isDeviceIdsReadingEnabled:Boolean;
+        private var isFbIdReadingEnabled:Boolean;
+        private var storeInfo:AdjustStoreInfo;
 
         private var attributionCallback:Function;
         private var eventSuccessCallback:Function;
@@ -18,6 +22,8 @@ package com.adjust.sdk {
         private var sessionSuccessCallback:Function;
         private var sessionFailureCallback:Function;
         private var deferredDeeplinkCallback:Function;
+        private var remoteTriggerCallback:Function;
+        private var thirdPartySharingSettingsChangedCallback:Function;
 
         private var eventDeduplicationIdsMaxSize:int;
 
@@ -32,6 +38,11 @@ package com.adjust.sdk {
         private var preinstallFilePath:String;
         private var isPreinstallTrackingEnabled:Boolean;
         private var isPlayStoreKidsComplianceEnabled:Boolean;
+        private var isAppSetIdReadingEnabled:Boolean;
+        private var isGoogleAdIdReadingEnabled:Boolean;
+        private var isAndroidIdReadingEnabled:Boolean;
+        private var isFireAdIdReadingEnabled:Boolean;
+        private var isDeviceIdsFromPluginsReadingEnabled:Boolean;
 
         // ios only
         private var isLinkMeEnabled:Boolean;
@@ -41,6 +52,7 @@ package com.adjust.sdk {
         private var isSkanAttributionEnabled:Boolean;
         private var attConsentWaitingInterval:int;
         private var skanUpdatedCallback:Function;
+        private var isAppTrackingTransparencyUsageEnabled:Boolean;
 
         public function AdjustConfig(appToken:String, environment:String) {
             this.appToken = appToken;
@@ -52,6 +64,9 @@ package com.adjust.sdk {
             this.isDeferredDeeplinkOpeningEnabled = true;
             this.isCostDataInAttributionEnabled = false;
             this.isDeviceIdsReadingOnceEnabled = false;
+            this.isFirstSessionDelayEnabled = false;
+            this.isDeviceIdsReadingEnabled = true;
+            this.isFbIdReadingEnabled = true;
 
             // set int members to default invalid values
             this.eventDeduplicationIdsMaxSize = -1;
@@ -60,6 +75,11 @@ package com.adjust.sdk {
             // android only
             this.isPreinstallTrackingEnabled = false;
             this.isPlayStoreKidsComplianceEnabled = false;
+            this.isAppSetIdReadingEnabled = true;
+            this.isGoogleAdIdReadingEnabled = true;
+            this.isAndroidIdReadingEnabled = true;
+            this.isFireAdIdReadingEnabled = true;
+            this.isDeviceIdsFromPluginsReadingEnabled = true;
 
             // ios only
             this.isLinkMeEnabled = false;
@@ -67,6 +87,7 @@ package com.adjust.sdk {
             this.isIdfaReadingEnabled = true;
             this.isIdfvReadingEnabled = true;
             this.isSkanAttributionEnabled = true;
+            this.isAppTrackingTransparencyUsageEnabled = true;
         }
 
         // common
@@ -109,6 +130,22 @@ package com.adjust.sdk {
             this.isDeviceIdsReadingOnceEnabled = true;
         }
 
+        public function enableFirstSessionDelay():void {
+            this.isFirstSessionDelayEnabled = true;
+        }
+
+        public function disableDeviceIdsReading():void {
+            this.isDeviceIdsReadingEnabled = false;
+        }
+
+        public function disableFbIdReading():void {
+            this.isFbIdReadingEnabled = false;
+        }
+
+        public function setStoreInfo(storeInfo:AdjustStoreInfo):void {
+            this.storeInfo = storeInfo;
+        }
+
         public function setEventDeduplicationIdsMaxSize(eventDeduplicationIdsMaxSize:int):void {
             this.eventDeduplicationIdsMaxSize = eventDeduplicationIdsMaxSize;
         }
@@ -137,6 +174,14 @@ package com.adjust.sdk {
             this.deferredDeeplinkCallback = callback;
         }
 
+        public function setRemoteTriggerCallback(callback:Function):void {
+            this.remoteTriggerCallback = callback;
+        }
+
+        public function setThirdPartySharingSettingsChangedCallback(callback:Function):void {
+            this.thirdPartySharingSettingsChangedCallback = callback;
+        }
+
         // android only
 
         public function setFbAppId(fbAppId:String):void {
@@ -157,6 +202,26 @@ package com.adjust.sdk {
 
         public function enablePreinstallTracking():void {
             this.isPreinstallTrackingEnabled = true;
+        }
+
+        public function disableAppSetIdReading():void {
+            this.isAppSetIdReadingEnabled = false;
+        }
+
+        public function disableGoogleAdIdReading():void {
+            this.isGoogleAdIdReadingEnabled = false;
+        }
+
+        public function disableAndroidIdReading():void {
+            this.isAndroidIdReadingEnabled = false;
+        }
+
+        public function disableFireAdIdReading():void {
+            this.isFireAdIdReadingEnabled = false;
+        }
+
+        public function disableDeviceIdsFromPluginsReading():void {
+            this.isDeviceIdsFromPluginsReadingEnabled = false;
         }
 
         // ios only
@@ -187,6 +252,10 @@ package com.adjust.sdk {
 
         public function setSkanUpdatedCallback(callback:Function):void {
             this.skanUpdatedCallback = callback;
+        }
+
+        public function disableAppTrackingTransparencyUsage():void {
+            this.isAppTrackingTransparencyUsageEnabled = false;
         }
 
         // common getters
@@ -231,6 +300,22 @@ package com.adjust.sdk {
             return this.isDeviceIdsReadingOnceEnabled;
         }
 
+        public function getIsFirstSessionDelayEnabled():Boolean {
+            return this.isFirstSessionDelayEnabled;
+        }
+
+        public function getIsDeviceIdsReadingEnabled():Boolean {
+            return this.isDeviceIdsReadingEnabled;
+        }
+
+        public function getIsFbIdReadingEnabled():Boolean {
+            return this.isFbIdReadingEnabled;
+        }
+
+        public function getStoreInfo():AdjustStoreInfo {
+            return this.storeInfo;
+        }
+
         public function getUrlStrategyDomains():Array {
             return this.urlStrategyDomains;
         }
@@ -271,6 +356,14 @@ package com.adjust.sdk {
             return this.deferredDeeplinkCallback;
         }
 
+        public function getRemoteTriggerCallback():Function {
+            return this.remoteTriggerCallback;
+        }
+
+        public function getThirdPartySharingSettingsChangedCallback():Function {
+            return this.thirdPartySharingSettingsChangedCallback;
+        }
+
         // android only getters
 
         public function getFbAppId():String {
@@ -291,6 +384,26 @@ package com.adjust.sdk {
 
         public function getIsPreinstallTrackingEnabled():Boolean {
             return this.isPreinstallTrackingEnabled;
+        }
+
+        public function getIsAppSetIdReadingEnabled():Boolean {
+            return this.isAppSetIdReadingEnabled;
+        }
+
+        public function getIsGoogleAdIdReadingEnabled():Boolean {
+            return this.isGoogleAdIdReadingEnabled;
+        }
+
+        public function getIsAndroidIdReadingEnabled():Boolean {
+            return this.isAndroidIdReadingEnabled;
+        }
+
+        public function getIsFireAdIdReadingEnabled():Boolean {
+            return this.isFireAdIdReadingEnabled;
+        }
+
+        public function getIsDeviceIdsFromPluginsReadingEnabled():Boolean {
+            return this.isDeviceIdsFromPluginsReadingEnabled;
         }
 
         // ios only getters
@@ -321,6 +434,10 @@ package com.adjust.sdk {
 
         public function getSkanUpdatedCallback():Function {
             return this.skanUpdatedCallback;
+        }
+
+        public function getIsAppTrackingTransparencyUsageEnabled():Boolean {
+            return this.isAppTrackingTransparencyUsageEnabled;
         }
     }
 }

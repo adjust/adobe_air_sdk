@@ -13,6 +13,7 @@ This is the Adobe AIR SDK of Adjust™. You can read more about Adjust™ at [ad
    * [Android permissions](#android-permissions)
    * [Google Play Services](#google-play-services)
    * [Install referrer](#install-referrer)
+   * [App set ID](#app-set-id)
    * [SDK signature](#sdk-signature)
 * [Additional features](#additional-features)
    * [Send event information](#event-sending)
@@ -38,10 +39,12 @@ This is the Adobe AIR SDK of Adjust™. You can read more about Adjust™ at [ad
       * [Manage Facebook Limited Data Use](#facebook-limited-data-use)
       * [Provide consent data to Google (Digital Markets Act compliance)](#digital-markets-act)
       * [Update partner sharing settings](#partner-sharing-settings)
+      * [Get current third-party sharing settings](#third-party-sharing-settings)
       * [Consent measurement for specific users](#measurement-consent)
       * [COPPA compliance](#coppa-compliance)
       * [Play Store kids apps](#play-store-kids-apps)
       * [URL strategies](#url-strategies)
+      * [Disable device IDs reading](#disable-device-ids-reading)
    * [Deep linking](#deeplinking)
       * [Standard deep linking scenario](#deeplinking-standard)
       * [Deferred deep linking scenario](#deeplinking-deferred)
@@ -50,10 +53,12 @@ This is the Adobe AIR SDK of Adjust™. You can read more about Adjust™ at [ad
       * [Reattribution via deep links](#deeplinking-reattribution)
       * [Resolve Adjust short links](#short-links-resolution)
       * [Get last processed deep link](#last-deeplink-getter)
+      * [Deep links with referrer](#deeplink-referrer)
    * [App Tracking Transparency](#app-tracking-transparency)
       * [ATT authorization wrapper](#att-wrapper)
       * [Get current authorization status](#att-status-getter)
       * [ATT prompt waiting interval](#att-waiting-interval)
+      * [Disable the usage of App Tracking Transparency](#disable-att-usage)
    * [SKAdNetwork and conversion values](#skan-framework)
       * [Disable SKAdNetwork communication](#skan-disable)
       * [Listen for changes to conversion values](#skan-update-callback)
@@ -87,6 +92,9 @@ This is the Adobe AIR SDK of Adjust™. You can read more about Adjust™ at [ad
    * [External device ID](#external-device-id)
    * [Push token](#push-token)
    * [Disable AdServices information reading](#disable-ad-services)
+   * [First session delay](#first-session-delay)
+   * [Store information](#store-info)
+   * [Remote triggers](#remote-triggers)
 * [License](#license)
 
 ## <a id="example-app"></a>Example app
@@ -97,7 +105,7 @@ An example app is included in the [`example` directory](./example). You can use 
 
 The Adjust Adobe AIR SDK enables you to record attribution, events, and more in your Adobe AIR app. Follow the steps in this guide to set up your app to work with the Adjust SDK.
 
-> Before you begin: The Adjust SDK supports iOS 12 or later and Android API level 21 (Lollipop) or later.
+> Before you begin: The Adjust SDK supports iOS 15 or later and Android API level 21 (Lollipop) or later.
 
 ### <a id="sdk-get"></a>Get the SDK
 
@@ -160,16 +168,18 @@ adjustConfig.setLogLevel(AdjustLogLevel.SUPPRESS);    // disable all log output
 
 ### <a id="android-permissions"></a>Android permissions
 
-The Adjust SDK includes the `com.google.android.gms.AD_ID` and `android.permission.INTERNET` permissions by default. You can remove the `com.google.android.gms.AD_ID` permission by adding a remove directive to your app's descriptor file if you need to make your app COPPA-compliant or if you don't target the Google Play Store.
+The Adjust SDK includes the `com.google.android.gms.permission.AD_ID` and `android.permission.INTERNET` permissions by default. You can remove the `com.google.android.gms.permission.AD_ID` permission by adding a remove directive to your app's descriptor file if you need to make your app COPPA-compliant or if you don't target the Google Play Store.
 
 ```xml
-<manifestAdditions>
-    <![CDATA[
-        <manifest>
-            <uses-permission android:name="com.google.android.gms.AD_ID" tools:node="remove" />
-        </manifest>
-    ]]>
-</manifestAdditions>
+<android>
+    <manifestAdditions>
+        <![CDATA[
+            <manifest xmlns:tools="http://schemas.android.com/tools">
+                <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove"/>
+            </manifest>
+        ]]>
+    </manifestAdditions>
+</android>
 ```
 
 See Google's [AdvertisingIdClient.Info](https://developers.google.com/android/reference/com/google/android/gms/ads/identifier/AdvertisingIdClient.Info#public-string-getid) documentation for more information about this permission.
@@ -178,65 +188,48 @@ See Google's [AdvertisingIdClient.Info](https://developers.google.com/android/re
 
 To allow the Adjust SDK to use the Google Advertising ID, you must integrate the [Google Play Services](https://developers.google.com/android/guides/setup).
 
-In case you don't already have Google Play Services added to your app (as part of some other ANE or in some other way) you can use `Google Play Services ANE`, which is provided by Adjust and is built to fit the needs of our SDK. You can find our Google Play Services ANE as part of release on our [releases page](https://github.com/adjust/adjust_air_sdk/releases).
+In case you don't already have Google Play Services added to your app (as part of some other ANE or in some other way) you can use the `AdjustGoogleAdsIdentifier` ANE, which is provided by Adjust. It adds the Google Play Services library needed by our SDK (`play-services-ads-identifier`) to your app. You can find the `AdjustGoogleAdsIdentifier` ANE as part of release on our [releases page](https://github.com/adjust/adjust_air_sdk/releases).
 
-You will need to import the downloaded ANE into your app, and the Google Play Services needed by our SDK will be added. After this, add the Google Play Services extension to app's descriptor file:
+You will need to import the downloaded ANE into your app. After this, add the extension to your app's descriptor file:
 
 ```xml
 <extensions>
     <!-- ... --->
-    <extensionID>com.adjust.gps</extensionID>
+    <extensionID>com.adjust.googleadsidentifier</extensionID>
     <!-- ... --->
 </extensions>
-```
-
-After integrating Google Play Services into your app, add the following lines to your app's Android manifest file as part of the `<manifest>` tag body:
-
-```xml
-<manifestAdditions>
-    <![CDATA[
-        <manifest>
-            <application>
-                <meta-data
-                    android:name="com.google.android.gms.version"
-                    android:value="@integer/google_play_services_version"/>
-            </application>
-        </manifest>
-    ]]>
-</manifestAdditions>
 ```
 
 ### <a id="install-referrer"></a>Install referrer
 
 In order to correctly attribute an install of your Android app to its source, Adjust needs information about the **install referrer**.
 
-In case you haven't added native install referrer dependency to your app (as part of some other ANE or in some other way), Adjust provides an install referrer ANE which is built to fit the needs of our SDK. You can find our Google install referrer ANE as part of the release on our [releases page](https://github.com/adjust/adjust_air_sdk/releases).
+In case you haven't added native install referrer dependency to your app (as part of some other ANE or in some other way), you can use the `AdjustGoogleInstallReferrer` ANE, which is provided by Adjust. It adds the Google Play Install Referrer library and the permission it needs to your app. You can find the `AdjustGoogleInstallReferrer` ANE as part of the release on our [releases page](https://github.com/adjust/adjust_air_sdk/releases).
 
-You will need to import the downloaded ANE into your app. After that, add the ANE extension to your app's descriptor file:
+You will need to import the downloaded ANE into your app. After that, add the extension to your app's descriptor file:
 
 ```xml
 <extensions>
     <!-- ... --->
-    <extensionID>com.adjust.installref</extensionID>
+    <extensionID>com.adjust.googleinstallreferrer</extensionID>
     <!-- ... --->
 </extensions>
 ```
 
-Also, make sure that you have added Android permission to allow the install referrer ANE to fetch install referrer data:
+### <a id="app-set-id"></a>App set ID
+
+To allow the Adjust SDK to read the Google app set ID, your app needs the Google `play-services-appset` library.
+
+In case you haven't added it to your app (as part of some other ANE or in some other way), you can use the `AdjustGoogleAppSet` ANE, which is provided by Adjust. You can find the `AdjustGoogleAppSet` ANE as part of the release on our [releases page](https://github.com/adjust/adjust_air_sdk/releases).
+
+You will need to import the downloaded ANE into your app. After that, add the extension to your app's descriptor file:
 
 ```xml
-<android> 
-    <manifestAdditions> 
-        <![CDATA[ 
-            <manifest>
-                <uses-permission android:name="com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE" />
-                <application>
-                    <! -- ... -- >
-                </application>
-            </manifest>
-        ]]> 
-    </manifestAdditions> 
-</android>
+<extensions>
+    <!-- ... --->
+    <extensionID>com.adjust.googleappset</extensionID>
+    <!-- ... --->
+</extensions>
 ```
 
 ### <a id="sdk-signature"></a>SDK signature
@@ -375,6 +368,7 @@ The callback function will get called when the SDK receives final attribution da
 - `var costAmount:Number` the cost amount in case cost data is part of the attribution.
 - `var costCurrency:String` the cost currency in case cost data is part of the attribution.
 - `var fbInsallReferrer:String` the FB install referrer value in case install is attributed to it.
+- `var jsonResponse:String` the attribution response from the server as a JSON string.
 
 ### <a id="attribution-getter"></a>Get user attribution
 
@@ -397,6 +391,19 @@ Adjust.getAttribution(function (attribution:AdjustAttribution): void {
 ```
 
 **Note**: Information about current attribution is available after app installation has been recorded by the Adjust backend and the attribution callback has been initially triggered. From that moment on, the Adjust SDK has information about a user's attribution and you can access it with this method. So, **it is not possible** to access a user's attribution value before the SDK has been initialised and an attribution callback has been triggered.
+
+You can also use the timeout version to get the attribution within a specified time (in milliseconds). If the attribution is not obtained in time, your callback gets `null`:
+
+```actionscript
+Adjust.getAttributionWithTimeout(5000, function (attribution:AdjustAttribution): void {
+    if (attribution == null) {
+        trace("Attribution was not obtained in time");
+        return;
+    }
+    trace("Tracker token = " + attribution.getTrackerToken());
+    trace("Tracker name = " + attribution.getTrackerName());
+});
+```
 
 ### <a id="preinstalled-apps"></a>Preinstalled apps
 
@@ -645,6 +652,32 @@ adjustThirdPartySharing.addPartnerSharingSetting("PartnerA", "event", true);
 Adjust.trackThirdPartySharing(adjustThirdPartySharing);
 ```
 
+### <a id="third-party-sharing-settings"></a>Get current third-party sharing settings
+
+After you send third-party sharing settings to Adjust, the response contains the current overall settings from the Adjust backend. You can access this information by calling a getter method or by configuring a callback.
+
+You can request the current third-party sharing settings by calling the `getThirdPartySharingSettingsWithTimeout` method of the `Adjust` class and providing a timeout in milliseconds. If the SDK has the settings available or receives them within the specified timeout, your callback gets them as a JSON string. Otherwise, it gets `null`:
+
+```actionscript
+Adjust.getThirdPartySharingSettingsWithTimeout(5000, function (settings:String): void {
+    if (settings != null) {
+        trace("Third-party sharing settings = " + settings);
+    }
+});
+```
+
+The SDK can also call a function when it receives changed settings from the backend. The callback is triggered when the received settings differ from the latest cached settings. To configure this, call the `setThirdPartySharingSettingsChangedCallback` method of your `AdjustConfig` instance before initializing the SDK:
+
+```actionscript
+var adjustConfig:AdjustConfig = new AdjustConfig("{YourAppToken}", AdjustEnvironment.SANDBOX);
+
+adjustConfig.setThirdPartySharingSettingsChangedCallback(function (settings:String): void {
+    trace("Third-party sharing settings changed = " + settings);
+});
+
+Adjust.initSdk(adjustConfig);
+```
+
 ### <a id="measurement-consent"></a>Consent measurement for specific users
 
 If you’re using [Data Privacy settings](https://help.adjust.com/en/article/manage-data-collection-and-retention) in your Adjust dashboard, you need to set up the Adjust SDK to work with them. This includes settings such as consent expiry period and user data retention period.
@@ -742,6 +775,32 @@ adjustConfig.setUrlStrategy(["us.adjust.com"], true, true);
 ```actionscript
 // Turkey data residency
 adjustConfig.setUrlStrategy(["tr.adjust.com"], true, true);
+```
+
+### <a id="disable-device-ids-reading"></a>Disable device IDs reading
+
+The SDK provides several methods to restrict reading of various device identifiers. You can use these methods to comply with privacy regulations.
+
+> Important: Contact your Adjust representative to make sure that disabling any of these identifiers doesn't interfere with the features you rely on.
+
+Call any of these methods of your `AdjustConfig` instance before initializing the SDK:
+
+- `disableDeviceIdsReading` disables reading of all device IDs at once, on both iOS and Android.
+- `disableFbIdReading` disables reading of the Facebook ID.
+- `disableAppSetIdReading` disables reading of the App Set ID (Android only).
+- `disableGoogleAdIdReading` disables reading of the Google Advertising ID (Android only).
+- `disableAndroidIdReading` disables reading of the Android ID (Android only).
+- `disableFireAdIdReading` disables reading of the Fire Advertising ID (Android only).
+- `disableDeviceIdsFromPluginsReading` disables reading of device IDs from the plugins (Android only).
+- `disableIdfaReading` disables reading of the IDFA (iOS only).
+- `disableIdfvReading` disables reading of the IDFV (iOS only).
+
+```actionscript
+var adjustConfig:AdjustConfig = new AdjustConfig("{YourAppToken}", AdjustEnvironment.SANDBOX);
+
+adjustConfig.disableGoogleAdIdReading();
+
+Adjust.initSdk(adjustConfig);
 ```
 
 ### <a id="deeplinking"></a>Deep linking
@@ -902,6 +961,18 @@ Adjust.getLastDeeplink(function (lastDeeplink:String): void {
 });
 ```
 
+### <a id="deeplink-referrer"></a>Deep links with referrer
+
+An optional referrer URL can be used to track the source of the deep link or app open for better attribution or reattribution and deep linking. For example, for channels like SEO / organic search, Adjust links are not directly used. If your root domain has Android App Links implemented and triggers an app opening, for such channels, Adjust may have to rely on signals coming from the referrer URL to attribute or reattribute users.
+
+If your app is able to obtain this information, you can pass the referrer to the SDK by calling the `setReferrer` method of your `AdjustDeeplink` instance:
+
+```actionscript
+var adjustDeeplink:AdjustDeeplink = new AdjustDeeplink("your-app-scheme://deep-link-content");
+adjustDeeplink.setReferrer("https://example.com/referrer");
+Adjust.processDeeplink(adjustDeeplink);
+```
+
 ### <a id="app-tracking-transparency"></a>App Tracking Transparency
 
 > Note: This feature exists only in iOS platform.
@@ -983,6 +1054,22 @@ var adjustConfig:AdjustConfig = new AdjustConfig("{YourAppToken}", AdjustEnviron
 adjustConfig.setAttConsentWaitingInterval(30);
 Adjust.initSdk(adjustConfig);
 ```
+
+### <a id="disable-att-usage"></a>Disable the usage of App Tracking Transparency
+
+> Note: This is iOS only feature.
+
+In case you want to disable the Adjust SDK's automatic interaction with `AppTrackingTransparency.framework`, call the `disableAppTrackingTransparencyUsage` method of your `AdjustConfig` instance before initializing the SDK:
+
+```actionscript
+var adjustConfig:AdjustConfig = new AdjustConfig("{YourAppToken}", AdjustEnvironment.SANDBOX);
+
+adjustConfig.disableAppTrackingTransparencyUsage();
+
+Adjust.initSdk(adjustConfig);
+```
+
+> Note: Even with this setup, the SDK still allows you to use the `requestAppTrackingAuthorization` and `getAppTrackingAuthorizationStatus` methods.
 
 ### <a id="skan-framework"></a>SKAdNetwork and conversion values
 
@@ -1427,6 +1514,18 @@ Adjust.getAdid(function (adid:String): void {
 
 **Note**: Information about the **adid** is available after app installation has been recorded by the Adjust backend. From that moment on, the Adjust SDK has information about the device **adid** and you can access it with this method. So, **it is not possible** to access the **adid** value before the SDK has been initialised and installation of your app has been successfully recorded.
 
+You can also use the timeout version to get the **adid** within a specified time (in milliseconds). If the **adid** is not obtained in time, your callback gets `null`:
+
+```actionscript
+Adjust.getAdidWithTimeout(5000, function (adid:String): void {
+    if (adid == null) {
+        trace("Adjust device ID was not obtained in time");
+        return;
+    }
+    trace("Adjust device ID = " + adid);
+});
+```
+
 ### <a id="session-event-callbacks"></a>Session and event callbacks
 
 You can register a callback to be notified of successful and failed recorded events and/or sessions.
@@ -1631,6 +1730,101 @@ The SDK is enabled by default to try to communicate with `AdServices.framework` 
 var adjustConfig:AdjustConfig = new AdjustConfig("{YourAppToken}", AdjustEnvironment.SANDBOX);
 
 adjustConfig.disableAdServices();
+
+Adjust.initSdk(adjustConfig);
+```
+
+### <a id="first-session-delay"></a>First session delay
+
+The first session delay feature allows you to delay the SDK initialization during the very first SDK session only. While in this delay mode, the Adjust SDK records all activity (such as installs and events) in memory, but does not send any data to Adjust servers.
+
+This gives your app an opportunity to gather additional data that may not be available at launch and, if needed, modify the SDK configuration before any data is sent. Once the delay ends, the SDK applies all the settings configured during the delay before recording an install.
+
+Use this feature if you need to:
+
+- Show the App Tracking Transparency (ATT) dialog and act on the user's response.
+- Set third-party sharing settings.
+- Set DMA consent parameters.
+- Set COPPA compliance for the user.
+- Indicate that the user falls under the Play Store's "Designed for Families" (kids) category.
+- Assign an external device ID.
+- Set consent measurement for specific users.
+- Set global partner or callback parameters.
+
+> Note: This feature can effectively replace the ATT waiting interval. If both are used in parallel, the first session delay takes precedence, and the ATT waiting interval is ignored.
+
+To initialize the SDK in delayed mode, call the `enableFirstSessionDelay` method of your `AdjustConfig` instance before initializing the SDK:
+
+```actionscript
+var adjustConfig:AdjustConfig = new AdjustConfig("{YourAppToken}", AdjustEnvironment.SANDBOX);
+
+adjustConfig.enableFirstSessionDelay();
+
+Adjust.initSdk(adjustConfig);
+```
+
+After this, the SDK is initialized in memory and does not process anything until you explicitly call the `endFirstSessionDelay` method of the `Adjust` class:
+
+```actionscript
+Adjust.endFirstSessionDelay();
+```
+
+> Note: The delay only occurs during the install session of the SDK (the first-ever SDK initialization). The delay ends only when `endFirstSessionDelay` is called. If it is not called during the app's runtime, any delayed calls are lost upon app restart. The next SDK initialization is then treated as a first session again, and the SDK initializes in delayed mode once more. Once the delay has ended or is no longer applicable (in subsequent sessions), any calls to `endFirstSessionDelay` are ignored.
+
+While the SDK is in first session delay mode, you can change these SDK settings as if they were set in the config during `initSdk`:
+
+```actionscript
+// COPPA compliance
+Adjust.enableCoppaComplianceInDelay();
+Adjust.disableCoppaComplianceInDelay();
+
+// Play Store kids compliance (Android only)
+Adjust.enablePlayStoreKidsComplianceInDelay();
+Adjust.disablePlayStoreKidsComplianceInDelay();
+
+// external device ID
+Adjust.setExternalDeviceIdInDelay("{YourExternalDeviceId}");
+```
+
+> Note: Once the delay has ended or is no longer applicable (in subsequent sessions), any calls to these methods are ignored.
+
+### <a id="store-info"></a>Store information
+
+You can use the Adjust SDK to record information about the store from which an app was installed on a user's device. Adjust supports a predefined list of store types [defined here](https://help.adjust.com/en/article/sdk_store-info).
+
+To configure store information, create an `AdjustStoreInfo` instance with the name of the store, optionally set the ID of your app in that store, and pass it to the `setStoreInfo` method of your `AdjustConfig` instance before initializing the SDK:
+
+```actionscript
+import com.adjust.sdk.AdjustStoreInfo;
+
+var adjustStoreInfo:AdjustStoreInfo = new AdjustStoreInfo("{StoreName}");
+adjustStoreInfo.setStoreAppId("{StoreAppId}");
+
+var adjustConfig:AdjustConfig = new AdjustConfig("{YourAppToken}", AdjustEnvironment.SANDBOX);
+
+adjustConfig.setStoreInfo(adjustStoreInfo);
+
+Adjust.initSdk(adjustConfig);
+```
+
+### <a id="remote-triggers"></a>Remote triggers
+
+The Adjust SDK can listen for remote triggers configured in Adjust and notify your app when a trigger is received. You can use this to react to server-side configured activities and access the trigger data within your app.
+
+To get notified, call the `setRemoteTriggerCallback` method of your `AdjustConfig` instance before initializing the SDK. The callback function gets an `AdjustRemoteTrigger` object with the following information:
+
+- `getLabel()` the trigger label configured in Adjust.
+- `getPayloadJson()` additional payload data associated with the trigger, as a JSON string.
+
+```actionscript
+import com.adjust.sdk.AdjustRemoteTrigger;
+
+var adjustConfig:AdjustConfig = new AdjustConfig("{YourAppToken}", AdjustEnvironment.SANDBOX);
+
+adjustConfig.setRemoteTriggerCallback(function (remoteTrigger:AdjustRemoteTrigger): void {
+    trace("Remote trigger label = " + remoteTrigger.getLabel());
+    trace("Remote trigger payload = " + remoteTrigger.getPayloadJson());
+});
 
 Adjust.initSdk(adjustConfig);
 ```

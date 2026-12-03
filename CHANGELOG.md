@@ -1,3 +1,34 @@
+### Version 5.8.0 (3rd December 2026)
+#### Added
+- Added `getAdidWithTimeout` method to the `Adjust` API to allow retrieving the ADID with a specified timeout. If the value is not obtained in time, `null` is returned.
+- Added `getAttributionWithTimeout` method to the `Adjust` API to allow retrieving the current attribution information with a specified timeout. If the value is not obtained in time, `null` is returned.
+- Added `getThirdPartySharingSettingsWithTimeout` method to the `Adjust` API and `setThirdPartySharingSettingsChangedCallback` method to the `AdjustConfig` for reading the current third-party-sharing settings from the Adjust backend and receiving updates when they change.
+- Added support for remote trigger callbacks. You can receive remote trigger updates as `AdjustRemoteTrigger` objects by calling the `setRemoteTriggerCallback` method of the `AdjustConfig` instance.
+- Added first session delay feature. You can enable it by calling the `enableFirstSessionDelay` method of the `AdjustConfig` instance and end the delay by calling the `Adjust.endFirstSessionDelay` method. While in delay, you can use the `Adjust.enableCoppaComplianceInDelay`, `Adjust.disableCoppaComplianceInDelay`, `Adjust.enablePlayStoreKidsComplianceInDelay`, `Adjust.disablePlayStoreKidsComplianceInDelay` and `Adjust.setExternalDeviceIdInDelay` methods.
+- Added support for store information through the `AdjustStoreInfo` class and the `setStoreInfo` method of the `AdjustConfig` instance.
+- Added ability to pass the referrer together with the deep link by calling the `setReferrer` method of the `AdjustDeeplink` instance.
+- Added `getJsonResponse` method to the `AdjustAttribution` class.
+- Added ability to disable the reading of device IDs. You can do this by calling the `disableDeviceIdsReading`, `disableFbIdReading`, `disableAppSetIdReading`, `disableGoogleAdIdReading`, `disableAndroidIdReading`, `disableFireAdIdReading` and `disableDeviceIdsFromPluginsReading` methods of the `AdjustConfig` instance.
+- Added ability to disable the usage of the `AppTrackingTransparency.framework` by calling the `disableAppTrackingTransparencyUsage` method of the `AdjustConfig` instance.
+- Added support for reading the Google app set ID. The `AdjustGoogleAppSet` ANE (`v2.0.0`, extension ID `com.adjust.googleappset`) adds the library needed for this to your app.
+- Added support for Samsung MAPS (Mobile Application Preload System).
+- Added support for sending parameters that identify preinstalled Android system apps.
+
+#### Fixed
+- Fixed Android part of the extension not being loaded in apps built with the current AIR SDK.
+- Fixed `getAppTrackingAuthorizationStatus` method call failing on Android.
+
+#### Changed
+- Updated the minimum supported iOS version to `15.0`.
+- Changed the way the native Android SDK gets into your app: the ANE now adds it (together with the signature library) as a Gradle dependency (`com.adjust.sdk:adjust-android`).
+- Replaced the `AdjustGPS` ANE with the `AdjustGoogleAdsIdentifier` ANE (`v2.0.0`, extension ID `com.adjust.googleadsidentifier`) and the `AdjustInstallRef` ANE with the `AdjustGoogleInstallReferrer` ANE (`v2.0.0`, extension ID `com.adjust.googleinstallreferrer`). The new ANEs add the current Google libraries to your app. If you are using the old ANEs, remove them and their extension IDs from your app.
+
+#### Native SDKs
+- [iOS@v5.8.2][ios_sdk_v5.8.2]
+- [Android@v5.8.1][android_sdk_v5.8.1]
+
+---
+
 ### Version 5.0.0 (13th December 2024)
 
 We're excited to release our major new SDK version (v5). Among many internal improvements, our spoofing protection solution is now included out of the box, reinforcing our commitment to accurate, actionable, and fraud-free data.
@@ -504,6 +535,7 @@ If you are a current Adjust client and have questions about SDK v5, please email
 [ios_sdk_v4.21.3]: https://github.com/adjust/ios_sdk/tree/v4.21.3
 [ios_sdk_v4.24.0]: https://github.com/adjust/ios_sdk/tree/v4.24.0
 [ios_sdk_v4.28.0]: https://github.com/adjust/ios_sdk/tree/v4.28.0
+[ios_sdk_v5.8.2]: https://github.com/adjust/ios_sdk/tree/v5.8.2
 
 [android_sdk_v2.1.3]: https://github.com/adjust/android_sdk/tree/v2.1.3
 [android_sdk_v2.1.4]: https://github.com/adjust/android_sdk/tree/v2.1.4
@@ -527,3 +559,4 @@ If you are a current Adjust client and have questions about SDK v5, please email
 [android_sdk_v4.21.1]: https://github.com/adjust/android_sdk/tree/v4.21.1
 [android_sdk_v4.25.0]: https://github.com/adjust/android_sdk/tree/v4.25.0
 [android_sdk_v4.27.0]: https://github.com/adjust/android_sdk/tree/v4.27.0
+[android_sdk_v5.8.1]: https://github.com/adjust/android_sdk/tree/v5.8.1

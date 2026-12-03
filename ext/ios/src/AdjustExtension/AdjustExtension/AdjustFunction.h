@@ -38,6 +38,13 @@ FREObject ADJgetAdid(FREContext ctx, void* funcData, uint32_t argc, FREObject ar
 FREObject ADJgetAttribution(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
 FREObject ADJgetSdkVersion(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
 FREObject ADJgetLastDeeplink(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
+FREObject ADJgetAdidWithTimeout(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
+FREObject ADJgetAttributionWithTimeout(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
+FREObject ADJgetThirdPartySharingSettingsWithTimeout(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
+FREObject ADJendFirstSessionDelay(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
+FREObject ADJenableCoppaComplianceInDelay(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
+FREObject ADJdisableCoppaComplianceInDelay(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
+FREObject ADJsetExternalDeviceIdInDelay(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
 // ios only
 FREObject ADJtrackAppStoreSubscription(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
 FREObject ADJverifyAppStorePurchase(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
@@ -53,6 +60,8 @@ FREObject ADJverifyPlayStorePurchase(FREContext ctx, void* funcData, uint32_t ar
 FREObject ADJverifyAndTrackPlayStorePurchase(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
 FREObject ADJgetGoogleAdId(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
 FREObject ADJgetAmazonAdId(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
+FREObject ADJenablePlayStoreKidsComplianceInDelay(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
+FREObject ADJdisablePlayStoreKidsComplianceInDelay(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
 // testing only
 FREObject ADJonResume(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
 FREObject ADJonPause(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);

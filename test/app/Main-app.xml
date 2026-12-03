@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?> 
 <application xmlns="http://ns.adobe.com/air/application/51.1"> 
   <id>com.adjust.examples</id> 
-  <versionNumber>5.0.0</versionNumber> 
+  <versionNumber>5.8.0</versionNumber> 
   <filename>Adjust AIR SDK Test</filename> 
 
   <initialWindow>
@@ -12,15 +12,16 @@
   <extensions>
       <extensionID>com.adjust.sdk</extensionID>
       <extensionID>com.adjust.test</extensionID>
-      <extensionID>com.adjust.gps</extensionID>
-      <extensionID>com.adjust.installref</extensionID>
+      <extensionID>com.adjust.googleadsidentifier</extensionID>
+      <extensionID>com.adjust.googleinstallreferrer</extensionID>
+      <extensionID>com.adjust.googleappset</extensionID>
   </extensions>
 
   <iPhone>
     <InfoAdditions>
       <![CDATA[
       <key>MinimumOSVersion</key>
-      <string>12.0</string>
+      <string>15.0</string>
       <key>CFBundleURLTypes</key>
       <array>
         <dict>
@@ -34,6 +35,7 @@
       </array>
       ]]>
     </InfoAdditions>
+    <requestedDisplayResolution>high</requestedDisplayResolution>
   </iPhone>
 
   <android> 

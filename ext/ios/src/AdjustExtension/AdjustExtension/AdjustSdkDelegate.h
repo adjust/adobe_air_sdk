@@ -21,6 +21,8 @@
                            sessionFailureCallback:(BOOL)swizzleSessionFailureCallback
 					     deferredDeeplinkCallback:(BOOL)swizzleDeferredDeeplinkCallback
                               skanUpdatedCallback:(BOOL)swizzleSkanUpdatedCallback
+                            remoteTriggerCallback:(BOOL)swizzleRemoteTriggerCallback
+         thirdPartySharingSettingsChangedCallback:(BOOL)swizzleThirdPartySharingSettingsChangedCallback
                      shouldLaunchDeferredDeeplink:(BOOL)shouldLaunchDeferredDeeplink
                          		   withFREContext:(FREContext *)freContext;
 

@@ -10,6 +10,10 @@ package com.adjust.test {
             trace("adjust_testing: addInfoToSend called");
         }
 
+        public static function addNullInfoToSend(key:String):void {
+            trace("adjust_testing: addNullInfoToSend called");
+        }
+
         public static function sendInfoToServer(basePath:String):void {
             trace("adjust_testing: sendInfoToServer called");
         }

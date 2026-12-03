@@ -20,7 +20,7 @@ void AdjustFREContextInitializer(
     FREContext ctx,
     uint32_t* numFunctionsToSet,
     const FRENamedFunction** functionsToSet) {
-    uint32_t numberOfFunctions = 41;
+    uint32_t numberOfFunctions = 50;
 
     *numFunctionsToSet = numberOfFunctions;
 
@@ -70,6 +70,15 @@ void AdjustFREContextInitializer(
     setNamedFunction(&func[38], (const uint8_t*)"onPause", &ADJonPause);
     setNamedFunction(&func[39], (const uint8_t*)"setTestOptions", &ADJsetTestOptions);
     setNamedFunction(&func[40], (const uint8_t*)"teardown", &ADJteardown);
+    setNamedFunction(&func[41], (const uint8_t*)"getAdidWithTimeout", &ADJgetAdidWithTimeout);
+    setNamedFunction(&func[42], (const uint8_t*)"getAttributionWithTimeout", &ADJgetAttributionWithTimeout);
+    setNamedFunction(&func[43], (const uint8_t*)"getThirdPartySharingSettingsWithTimeout", &ADJgetThirdPartySharingSettingsWithTimeout);
+    setNamedFunction(&func[44], (const uint8_t*)"endFirstSessionDelay", &ADJendFirstSessionDelay);
+    setNamedFunction(&func[45], (const uint8_t*)"enableCoppaComplianceInDelay", &ADJenableCoppaComplianceInDelay);
+    setNamedFunction(&func[46], (const uint8_t*)"disableCoppaComplianceInDelay", &ADJdisableCoppaComplianceInDelay);
+    setNamedFunction(&func[47], (const uint8_t*)"setExternalDeviceIdInDelay", &ADJsetExternalDeviceIdInDelay);
+    setNamedFunction(&func[48], (const uint8_t*)"enablePlayStoreKidsComplianceInDelay", &ADJenablePlayStoreKidsComplianceInDelay);
+    setNamedFunction(&func[49], (const uint8_t*)"disablePlayStoreKidsComplianceInDelay", &ADJdisablePlayStoreKidsComplianceInDelay);
 
     *functionsToSet = func;
 }
