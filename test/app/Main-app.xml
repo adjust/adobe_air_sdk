@@ -12,8 +12,9 @@
   <extensions>
       <extensionID>com.adjust.sdk</extensionID>
       <extensionID>com.adjust.test</extensionID>
-      <extensionID>com.adjust.gps</extensionID>
-      <extensionID>com.adjust.installref</extensionID>
+      <extensionID>com.adjust.googleadsidentifier</extensionID>
+      <extensionID>com.adjust.googleinstallreferrer</extensionID>
+      <extensionID>com.adjust.googleappset</extensionID>
   </extensions>
 
   <iPhone>

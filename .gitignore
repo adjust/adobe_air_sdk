@@ -14,6 +14,9 @@ gen
 bin/
 Adjust-*.*.*.ane
 AdjustTest-*.*.*.ane
+/AdjustGoogleAdsIdentifier-*.*.*.ane
+/AdjustGoogleInstallReferrer-*.*.*.ane
+/AdjustGoogleAppSet-*.*.*.ane
 !example/lib/Adjust-*.*.*.ane
 !test/app/lib/AdjustTest-*.*.*.ane
 

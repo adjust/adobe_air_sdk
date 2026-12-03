@@ -1,0 +1,7 @@
+<platform xmlns="http://ns.adobe.com/air/extension/51.1">
+    <gradle>
+        <dependencies>
+            <dependency>implementation 'com.google.android.gms:play-services-appset:16.1.0'</dependency>
+        </dependencies>
+    </gradle>
+</platform>
