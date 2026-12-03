@@ -180,6 +180,7 @@ public class SdkClickHandler implements ISdkClickHandler {
                                 activityHandler.getAdjustConfig(),
                                 activityHandler.getDeviceInfo(),
                                 activityHandler.getGlobalParameters(),
+                                activityHandler.getFirstSessionDelayManager(),
                                 activityHandler.getInternalState());
 
                         // Send referrer sdk_click package.
@@ -217,7 +218,8 @@ public class SdkClickHandler implements ISdkClickHandler {
                         activityHandler.getActivityState(),
                         activityHandler.getAdjustConfig(),
                         activityHandler.getDeviceInfo(),
-                        activityHandler.getGlobalParameters());
+                        activityHandler.getGlobalParameters(),
+                        activityHandler.getFirstSessionDelayManager());
 
                 // Send preinstall info sdk_click package.
                 sendSdkClick(sdkClickPackage);
@@ -349,6 +351,8 @@ public class SdkClickHandler implements ISdkClickHandler {
 
         boolean isPreinstall = source != null && source.equals(Constants.PREINSTALL);
 
+        boolean isLicenseVerification = source != null && source.equals(Constants.LICENSE_VERIFICATION);
+
         Map<String, String> sendingParameters = generateSendingParametersI();
 
         ResponseData responseData = activityPackageSender.sendActivityPackageSync(
@@ -416,15 +420,18 @@ public class SdkClickHandler implements ISdkClickHandler {
             }
         }
 
+        if (isLicenseVerification){
+            // update preinstall flag in shared preferences after sdk_click is sent.
+            SharedPreferencesManager sharedPreferencesManager
+                    = SharedPreferencesManager.getDefaultInstance(activityHandler.getContext());
+
+            sharedPreferencesManager.setLicenseVerificationTracked();
+        }
+
         activityHandler.finishedTrackingActivity(sdkClickResponseData);
     }
     private Map<String, String> generateSendingParametersI() {
         HashMap<String, String> sendingParameters = new HashMap<>();
-
-        long now = System.currentTimeMillis();
-        String dateString = Util.dateFormatter.format(now);
-
-        PackageBuilder.addString(sendingParameters, "sent_at", dateString);
 
         int queueSize = packageQueue.size() - 1;
         if (queueSize > 0) {

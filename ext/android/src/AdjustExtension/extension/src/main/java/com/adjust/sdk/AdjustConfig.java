@@ -20,11 +20,13 @@ public class AdjustConfig {
     String sdkPrefix;
     String defaultTracker;
     OnAttributionChangedListener onAttributionChangedListener;
+    OnThirdPartySharingSettingsChangedListener onThirdPartySharingSettingsChangedListener;
     OnEventTrackingSucceededListener onEventTrackingSucceededListener;
     OnEventTrackingFailedListener onEventTrackingFailedListener;
     OnSessionTrackingSucceededListener onSessionTrackingSucceededListener;
     OnSessionTrackingFailedListener onSessionTrackingFailedListener;
     OnDeferredDeeplinkResponseListener onDeferredDeeplinkResponseListener;
+    OnRemoteTriggerListener onRemoteTriggerListener;
     boolean isSendingInBackgroundEnabled;
     AdjustInstance.PreLaunchActions preLaunchActions;
     ILogger logger;
@@ -44,8 +46,19 @@ public class AdjustConfig {
     boolean isDeviceIdsReadingOnceEnabled;
     OnDeeplinkResolvedListener cachedDeeplinkResolutionCallback;
     ArrayList<OnAdidReadListener> cachedAdidReadCallbacks = new ArrayList<>();
+    ArrayList<AdjustTimeoutCallback> cachedAdidReadTimeoutCallbacks = new ArrayList<>();
     Integer eventDeduplicationIdsMaxSize;
     ArrayList<OnAttributionReadListener> cachedAttributionReadCallbacks = new ArrayList<>();
+    ArrayList<AdjustTimeoutCallback> cachedAttributionReadTimeoutCallbacks = new ArrayList<>();
+    ArrayList<AdjustTimeoutCallback> cachedThirdPartySharingTimeoutCallbacks = new ArrayList<>();
+    boolean isFirstSessionDelayEnabled;
+    AdjustStoreInfo storeInfo;
+    boolean isGoogleAdIdReadingEnabled;
+    boolean isAndroidIdReadingEnabled;
+    boolean isAppSetIdReadingEnabled;
+    boolean isFbIdReadingEnabled;
+    boolean isFireAdIdReadingEnabled;
+    boolean isDeviceIdsFromPluginsReadingEnabled;
 
     public static final String ENVIRONMENT_SANDBOX = "sandbox";
     public static final String ENVIRONMENT_PRODUCTION = "production";
@@ -83,6 +96,13 @@ public class AdjustConfig {
         this.isDeviceIdsReadingOnceEnabled = false;
         this.coppaComplianceEnabled = false;
         this.playStoreKidsComplianceEnabled = false;
+        this.isFirstSessionDelayEnabled = false;
+        this.isGoogleAdIdReadingEnabled = true;
+        this.isAndroidIdReadingEnabled = true;
+        this.isAppSetIdReadingEnabled = true;
+        this.isFbIdReadingEnabled = true;
+        this.isFireAdIdReadingEnabled = true;
+        this.isDeviceIdsFromPluginsReadingEnabled = true;
     }
 
     public void setLogLevel(LogLevel logLevel) {
@@ -155,8 +175,20 @@ public class AdjustConfig {
         this.isDeviceIdsReadingOnceEnabled = true;
     }
 
+    public void enableFirstSessionDelay() {
+        this.isFirstSessionDelayEnabled = true;
+    }
+
+    public void setStoreInfo(AdjustStoreInfo storeInfo) {
+        this.storeInfo = storeInfo;
+    }
+
     public void setOnAttributionChangedListener(OnAttributionChangedListener onAttributionChangedListener) {
         this.onAttributionChangedListener = onAttributionChangedListener;
+    }
+
+    public void setOnThirdPartySharingSettingsChangedListener(OnThirdPartySharingSettingsChangedListener onThirdPartySharingSettingsChangedListener) {
+        this.onThirdPartySharingSettingsChangedListener = onThirdPartySharingSettingsChangedListener;
     }
 
     public void setOnEventTrackingSucceededListener(OnEventTrackingSucceededListener onEventTrackingSucceededListener) {
@@ -177,6 +209,43 @@ public class AdjustConfig {
 
     public void setOnDeferredDeeplinkResponseListener(OnDeferredDeeplinkResponseListener onDeferredDeeplinkResponseListener) {
         this.onDeferredDeeplinkResponseListener = onDeferredDeeplinkResponseListener;
+    }
+
+    public void setOnRemoteTriggerListener(OnRemoteTriggerListener onRemoteTriggerListener) {
+        this.onRemoteTriggerListener = onRemoteTriggerListener;
+    }
+
+    public void disableGoogleAdIdReading() {
+        this.isGoogleAdIdReadingEnabled = false;
+    }
+
+    public void disableAndroidIdReading() {
+        this.isAndroidIdReadingEnabled = false;
+    }
+
+    public void disableAppSetIdReading() {
+        this.isAppSetIdReadingEnabled = false;
+    }
+
+    public void disableFbIdReading() {
+        this.isFbIdReadingEnabled = false;
+    }
+
+    public void disableFireAdIdReading() {
+        this.isFireAdIdReadingEnabled = false;
+    }
+
+    public void disableDeviceIdsFromPluginsReading() {
+        this.isDeviceIdsFromPluginsReadingEnabled = false;
+    }
+
+    public void disableDeviceIdsReading() {
+        this.isGoogleAdIdReadingEnabled = false;
+        this.isAndroidIdReadingEnabled = false;
+        this.isAppSetIdReadingEnabled = false;
+        this.isFbIdReadingEnabled = false;
+        this.isFireAdIdReadingEnabled = false;
+        this.isDeviceIdsFromPluginsReadingEnabled = false;
     }
 
     public Context getContext() {
@@ -247,8 +316,16 @@ public class AdjustConfig {
         return isDeviceIdsReadingOnceEnabled;
     }
 
+    public AdjustStoreInfo getStoreInfo() {
+        return storeInfo;
+    }
+
     public OnAttributionChangedListener getOnAttributionChangedListener() {
         return onAttributionChangedListener;
+    }
+
+    public OnThirdPartySharingSettingsChangedListener getOnThirdPartySharingSettingsChangedListener() {
+        return onThirdPartySharingSettingsChangedListener;
     }
 
     public OnEventTrackingSucceededListener getOnEventTrackingSucceededListener() {
@@ -271,8 +348,36 @@ public class AdjustConfig {
         return onDeferredDeeplinkResponseListener;
     }
 
+    public OnRemoteTriggerListener getOnRemoteTriggerListener() {
+        return onRemoteTriggerListener;
+    }
+
     public ILogger getLogger() {
         return logger;
+    }
+
+    public boolean isGoogleAdIdReadingEnabled() {
+        return isGoogleAdIdReadingEnabled;
+    }
+
+    public boolean isAndroidIdReadingEnabled() {
+        return isAndroidIdReadingEnabled;
+    }
+
+    public boolean isAppSetIdReadingEnabled() {
+        return isAppSetIdReadingEnabled;
+    }
+
+    public boolean isFbIdReadingEnabled() {
+        return isFbIdReadingEnabled;
+    }
+
+    public boolean isFireAdIdReadingEnabled() {
+        return isFireAdIdReadingEnabled;
+    }
+
+    public boolean isDeviceIdsFromPluginsReadingEnabled() {
+        return isDeviceIdsFromPluginsReadingEnabled;
     }
 
     private boolean checkContext(Context context) {

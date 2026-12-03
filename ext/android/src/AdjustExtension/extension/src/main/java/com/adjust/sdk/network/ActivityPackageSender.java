@@ -5,7 +5,6 @@ import android.net.Uri;
 
 import com.adjust.sdk.ActivityKind;
 import com.adjust.sdk.ActivityPackage;
-import com.adjust.sdk.AdjustAttribution;
 import com.adjust.sdk.AdjustFactory;
 import com.adjust.sdk.AdjustSigner;
 import com.adjust.sdk.Constants;
@@ -55,6 +54,7 @@ public class ActivityPackageSender implements IActivityPackageSender {
     private IHttpsURLConnectionProvider httpsURLConnectionProvider;
     private IConnectionOptions connectionOptions;
     private Context context;
+    private int connectionTimeout;
 
     public ActivityPackageSender(final List<String> urlStrategyDomains,
                                  final boolean useSubdomains,
@@ -63,6 +63,7 @@ public class ActivityPackageSender implements IActivityPackageSender {
                                  final String subscriptionPath,
                                  final String purchaseVerificationPath,
                                  final String clientSdk,
+                                 final int connectionTimeout,
                                  final Context context)
     {
         this.basePath = basePath;
@@ -70,6 +71,7 @@ public class ActivityPackageSender implements IActivityPackageSender {
         this.subscriptionPath = subscriptionPath;
         this.purchaseVerificationPath = purchaseVerificationPath;
         this.clientSdk = clientSdk;
+        this.connectionTimeout = connectionTimeout;
         this.context = context;
 
         logger = AdjustFactory.getLogger();
@@ -83,6 +85,7 @@ public class ActivityPackageSender implements IActivityPackageSender {
                 useSubdomains);
         httpsURLConnectionProvider = AdjustFactory.getHttpsURLConnectionProvider();
         connectionOptions = AdjustFactory.getConnectionOptions();
+
     }
 
     @Override
@@ -106,23 +109,38 @@ public class ActivityPackageSender implements IActivityPackageSender {
         boolean retryToSend;
         ResponseData responseData;
         do {
-            Map<String, String> signedParameters = signParameters(activityPackage, sendingParameters);
+            Map<String, String> updatedSendingParameters = updateSendingParameters(sendingParameters);
+
+            Map<String, String> signedParameters = signParameters(activityPackage, updatedSendingParameters);
 
             responseData =
-                    ResponseData.buildResponseData(activityPackage, sendingParameters, signedParameters);
+                    ResponseData.buildResponseData(activityPackage, updatedSendingParameters, signedParameters);
 
             tryToGetResponse(responseData);
 
-            retryToSend = shouldRetryToSend(responseData);
+            retryToSend = shouldRetryToSendWithUrlStrategy(responseData);
         } while (retryToSend);
 
         return responseData;
     }
 
+    private Map<String, String> updateSendingParameters(Map<String, String> sendingParameters) {
+        Map<String, String> updatedSendingParameters = sendingParameters;
+        if (updatedSendingParameters == null) {
+            updatedSendingParameters = new HashMap<String, String>();
+        }
+        long now = System.currentTimeMillis();
+        String dateString = Util.dateFormatter.format(now);
+        PackageBuilder.addString(updatedSendingParameters, "sent_at", dateString);
+        return updatedSendingParameters;
+    }
+
     private Map<String, String> signParameters(final ActivityPackage activityPackage,
                                                final Map<String, String> sendingParameters) {
         Map<String, String> packageParams = new HashMap<>(activityPackage.getParameters());
-        packageParams.putAll(sendingParameters);
+        if (sendingParameters != null) {
+            packageParams.putAll(sendingParameters);
+        }
 
         Map<String, String> extraParams = new HashMap<>();
 
@@ -151,9 +169,9 @@ public class ActivityPackageSender implements IActivityPackageSender {
         return AdjustSigner.sign(packageParams, extraParams, context, logger);
     }
 
-    private boolean shouldRetryToSend(final ResponseData responseData) {
-        if (!responseData.willRetry) {
-            logger.debug("Will not retry with current url strategy");
+    private boolean shouldRetryToSendWithUrlStrategy(final ResponseData responseData) {
+        if (responseData.jsonResponse != null) {
+            logger.debug("Will not retry with current url strategy, already got a valid json response");
             urlStrategy.resetAfterSuccess();
             return false;
         }
@@ -195,7 +213,7 @@ public class ActivityPackageSender implements IActivityPackageSender {
                     httpsURLConnectionProvider.generateHttpsURLConnection(url);
 
             // get and apply connection options (default or for tests)
-            connectionOptions.applyConnectionOptions(connection, clientSdk);
+            connectionOptions.applyConnectionOptions(connection, clientSdk, connectionTimeout);
 
             if (authorizationHeader != null) {
                 connection.setRequestProperty("Authorization", authorizationHeader);
@@ -497,12 +515,18 @@ public class ActivityPackageSender implements IActivityPackageSender {
                 inputStream = connection.getInputStream();
             }
 
-            final InputStreamReader inputStreamReader = new InputStreamReader(inputStream);
-            final BufferedReader bufferedReader = new BufferedReader(inputStreamReader);
+            if (inputStream == null) {
+                logger.error("Empty response stream");
+                return responseCode;
+            }
 
-            String line;
-            while ((line = bufferedReader.readLine()) != null) {
-                responseStringBuilder.append(line);
+            final InputStreamReader reader = new InputStreamReader(inputStream, Constants.ENCODING);
+
+            try (BufferedReader bufferedReader = new BufferedReader(reader)) {
+                String line;
+                while ((line = bufferedReader.readLine()) != null) {
+                    responseStringBuilder.append(line);
+                }
             }
         } catch (final IOException ioException) {
             String errorMessage = errorMessage(ioException,

@@ -23,6 +23,7 @@ public class PackageBuilder {
     private AdjustConfig adjustConfig;
     private ActivityStateCopy activityStateCopy;
     private GlobalParameters globalParameters;
+    private FirstSessionDelayManager firstSessionDelayManager;
 
     long clickTimeInSeconds = -1;
     long clickTimeInMilliseconds = -1;
@@ -42,6 +43,7 @@ public class PackageBuilder {
     Map<String, String> extraParameters;
     Boolean isClick;
     ActivityHandler.InternalState internalState;
+    LicenseData licenseData;
 
     static class ActivityStateCopy {
         int eventCount = -1;
@@ -70,11 +72,13 @@ public class PackageBuilder {
                    DeviceInfo deviceInfo,
                    ActivityState activityState,
                    GlobalParameters globalParameters,
+                   FirstSessionDelayManager firstSessionDelayManager,
                    long createdAt) {
         this.createdAt = createdAt;
         this.deviceInfo = deviceInfo;
         this.adjustConfig = adjustConfig;
         this.activityStateCopy = new ActivityStateCopy(activityState);
+        this.firstSessionDelayManager = firstSessionDelayManager;
         this.globalParameters = globalParameters;
     }
 
@@ -88,8 +92,8 @@ public class PackageBuilder {
         return sessionPackage;
     }
 
-    ActivityPackage buildEventPackage(AdjustEvent event) {
-        Map<String, String> parameters = getEventParameters(event);
+    ActivityPackage buildEventPackage(AdjustEvent event, int sequence) {
+        Map<String, String> parameters = getEventParameters(event, sequence);
         ActivityPackage eventPackage = getDefaultActivityPackage(ActivityKind.EVENT);
         eventPackage.setPath("/event");
         eventPackage.setSuffix(getEventSuffix(event));
@@ -239,20 +243,20 @@ public class PackageBuilder {
         PackageBuilder.addMapJson(parameters, "partner_params", this.globalParameters.partnerParameters);
 
         // Device identifiers.
-        deviceInfo.reloadPlayIds(adjustConfig);
+        deviceInfo.reloadGoogleAdId(adjustConfig);
         PackageBuilder.addString(parameters, "android_uuid", activityStateCopy.uuid);
-        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.playAdId);
-        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.playAdIdAttempt);
-        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.playAdIdSource);
+        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.googleAdId);
+        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.googleAdIdReadAttempt);
+        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.googleAdIdSource);
         PackageBuilder.addBoolean(parameters, "tracking_enabled", deviceInfo.isTrackingEnabled);
         PackageBuilder.addString(parameters, "fire_adid", deviceInfo.fireAdId);
         PackageBuilder.addBoolean(parameters, "fire_tracking_enabled", deviceInfo.fireTrackingEnabled);
         PackageBuilder.addString(parameters, "google_app_set_id", deviceInfo.appSetId);
 
-        if (!containsPlayIds(parameters) && !containsFireIds(parameters)) {
+        if (!containsGoogleAdId(parameters) && !containsFireAdId(parameters)) {
             logger.warn("Google Advertising ID or Fire Advertising ID not detected, " +
                     "fallback to non Google Play and Fire identifiers will take place");
-            deviceInfo.reloadNonPlayIds(adjustConfig);
+            deviceInfo.readAndroidId(adjustConfig);
             PackageBuilder.addString(parameters, "android_id", deviceInfo.androidId);
         }
 
@@ -277,7 +281,7 @@ public class PackageBuilder {
         PackageBuilder.addString(parameters, "external_device_id", adjustConfig.externalDeviceId);
         PackageBuilder.addString(parameters, "fb_id", deviceInfo.fbAttributionId);
         PackageBuilder.addString(parameters, "hardware_name", deviceInfo.hardwareName);
-        PackageBuilder.addString(parameters, "installed_at", deviceInfo.appInstallTime);
+        PackageBuilder.addDateInMilliseconds(parameters, "installed_at", deviceInfo.appInstallTime);
         PackageBuilder.addString(parameters, "language", deviceInfo.language);
         PackageBuilder.addString(parameters, "mcc", deviceInfo.mcc);
         PackageBuilder.addString(parameters, "mnc", deviceInfo.mnc);
@@ -303,13 +307,16 @@ public class PackageBuilder {
         JSONObject controlParams = SharedPreferencesManager.getDefaultInstance(adjustConfig.context).getControlParamsJson();
         PackageBuilder.addJsonObject(parameters, "control_params", controlParams);
 
+        // store info
+        injectStoreInfoToParameters(parameters);
+
         injectFeatureFlagsWithParameters(parameters);
 
         checkDeviceIds(parameters);
         return parameters;
     }
 
-    public Map<String, String> getEventParameters(AdjustEvent event) {
+    public Map<String, String> getEventParameters(AdjustEvent event, int sequence) {
         Map<String, String> parameters = new HashMap<String, String>();
 
         deviceInfo.reloadOtherDeviceInfoParams(adjustConfig, logger);
@@ -329,20 +336,20 @@ public class PackageBuilder {
         PackageBuilder.addMapJson(parameters, "partner_params", Util.mergeParameters(this.globalParameters.partnerParameters, event.partnerParameters, "Partner"));
 
         // Device identifiers.
-        deviceInfo.reloadPlayIds(adjustConfig);
+        deviceInfo.reloadGoogleAdId(adjustConfig);
         PackageBuilder.addString(parameters, "android_uuid", activityStateCopy.uuid);
-        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.playAdId);
-        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.playAdIdAttempt);
-        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.playAdIdSource);
+        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.googleAdId);
+        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.googleAdIdReadAttempt);
+        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.googleAdIdSource);
         PackageBuilder.addBoolean(parameters, "tracking_enabled", deviceInfo.isTrackingEnabled);
         PackageBuilder.addString(parameters, "fire_adid", deviceInfo.fireAdId);
         PackageBuilder.addBoolean(parameters, "fire_tracking_enabled", deviceInfo.fireTrackingEnabled);
         PackageBuilder.addString(parameters, "google_app_set_id", deviceInfo.appSetId);
 
-        if (!containsPlayIds(parameters) && !containsFireIds(parameters)) {
+        if (!containsGoogleAdId(parameters) && !containsFireAdId(parameters)) {
             logger.warn("Google Advertising ID or Fire Advertising ID not detected, " +
                     "fallback to non Google Play and Fire identifiers will take place");
-            deviceInfo.reloadNonPlayIds(adjustConfig);
+            deviceInfo.readAndroidId(adjustConfig);
             PackageBuilder.addString(parameters, "android_id", deviceInfo.androidId);
         }
 
@@ -391,6 +398,7 @@ public class PackageBuilder {
         PackageBuilder.addDuration(parameters, "session_length", activityStateCopy.sessionLength);
         PackageBuilder.addLong(parameters, "subsession_count", activityStateCopy.subsessionCount);
         PackageBuilder.addDuration(parameters, "time_spent", activityStateCopy.timeSpent);
+        PackageBuilder.addInteger(parameters, "seq", sequence);
 
         // google play games
         PackageBuilder.addBoolean(parameters, "gpg_pc_enabled", deviceInfo.isGooglePlayGamesForPC ? true : null);
@@ -421,20 +429,20 @@ public class PackageBuilder {
         }
 
         // Device identifiers.
-        deviceInfo.reloadPlayIds(adjustConfig);
+        deviceInfo.reloadGoogleAdId(adjustConfig);
         PackageBuilder.addString(parameters, "android_uuid", activityStateCopy.uuid);
-        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.playAdId);
-        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.playAdIdAttempt);
-        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.playAdIdSource);
+        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.googleAdId);
+        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.googleAdIdReadAttempt);
+        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.googleAdIdSource);
         PackageBuilder.addBoolean(parameters, "tracking_enabled", deviceInfo.isTrackingEnabled);
         PackageBuilder.addString(parameters, "fire_adid", deviceInfo.fireAdId);
         PackageBuilder.addBoolean(parameters, "fire_tracking_enabled", deviceInfo.fireTrackingEnabled);
         PackageBuilder.addString(parameters, "google_app_set_id", deviceInfo.appSetId);
 
-        if (!containsPlayIds(parameters) && !containsFireIds(parameters)) {
+        if (!containsGoogleAdId(parameters) && !containsFireAdId(parameters)) {
             logger.warn("Google Advertising ID or Fire Advertising ID not detected, " +
                     "fallback to non Google Play and Fire identifiers will take place");
-            deviceInfo.reloadNonPlayIds(adjustConfig);
+            deviceInfo.readAndroidId(adjustConfig);
             PackageBuilder.addString(parameters, "android_id", deviceInfo.androidId);
         }
 
@@ -478,20 +486,20 @@ public class PackageBuilder {
         }
 
         // Device identifiers.
-        deviceInfo.reloadPlayIds(adjustConfig);
+        deviceInfo.reloadGoogleAdId(adjustConfig);
         PackageBuilder.addString(parameters, "android_uuid", activityStateCopy.uuid);
-        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.playAdId);
-        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.playAdIdAttempt);
-        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.playAdIdSource);
+        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.googleAdId);
+        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.googleAdIdReadAttempt);
+        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.googleAdIdSource);
         PackageBuilder.addBoolean(parameters, "tracking_enabled", deviceInfo.isTrackingEnabled);
         PackageBuilder.addString(parameters, "fire_adid", deviceInfo.fireAdId);
         PackageBuilder.addBoolean(parameters, "fire_tracking_enabled", deviceInfo.fireTrackingEnabled);
         PackageBuilder.addString(parameters, "google_app_set_id", deviceInfo.appSetId);
 
-        if (!containsPlayIds(parameters) && !containsFireIds(parameters)) {
+        if (!containsGoogleAdId(parameters) && !containsFireAdId(parameters)) {
             logger.warn("Google Advertising ID or Fire Advertising ID not detected, " +
                     "fallback to non Google Play and Fire identifiers will take place");
-            deviceInfo.reloadNonPlayIds(adjustConfig);
+            deviceInfo.readAndroidId(adjustConfig);
             PackageBuilder.addString(parameters, "android_id", deviceInfo.androidId);
         }
 
@@ -533,7 +541,7 @@ public class PackageBuilder {
         PackageBuilder.addDateInSeconds(parameters, "install_begin_time", installBeginTimeInSeconds);
         PackageBuilder.addDateInSeconds(parameters, "install_begin_time_server", installBeginTimeServerInSeconds);
         PackageBuilder.addString(parameters, "install_version", installVersion);
-        PackageBuilder.addString(parameters, "installed_at", deviceInfo.appInstallTime);
+        PackageBuilder.addDateInMilliseconds(parameters, "installed_at", deviceInfo.appInstallTime);
         PackageBuilder.addString(parameters, "language", deviceInfo.language);
         PackageBuilder.addString(parameters, "mcc", deviceInfo.mcc);
         PackageBuilder.addString(parameters, "mnc", deviceInfo.mnc);
@@ -560,6 +568,11 @@ public class PackageBuilder {
         PackageBuilder.addString(parameters, "updated_at", deviceInfo.appUpdateTime);
         PackageBuilder.addString(parameters, "payload", preinstallPayload);
         PackageBuilder.addString(parameters, "found_location", preinstallLocation);
+        if (licenseData != null) {
+            PackageBuilder.addInteger(parameters, "lvl_response_code", licenseData.getResponseCode());
+            PackageBuilder.addString(parameters, "lvl_signed_data", licenseData.getSignedData());
+            PackageBuilder.addString(parameters, "lvl_signature", licenseData.getSignature());
+        }
 
         // google play games
         PackageBuilder.addBoolean(parameters, "gpg_pc_enabled", deviceInfo.isGooglePlayGamesForPC ? true : null);
@@ -590,20 +603,20 @@ public class PackageBuilder {
         }
 
         // Device identifiers.
-        deviceInfo.reloadPlayIds(adjustConfig);
+        deviceInfo.reloadGoogleAdId(adjustConfig);
         PackageBuilder.addString(parameters, "android_uuid", activityStateCopy.uuid);
-        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.playAdId);
-        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.playAdIdAttempt);
-        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.playAdIdSource);
+        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.googleAdId);
+        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.googleAdIdReadAttempt);
+        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.googleAdIdSource);
         PackageBuilder.addBoolean(parameters, "tracking_enabled", deviceInfo.isTrackingEnabled);
         PackageBuilder.addString(parameters, "fire_adid", deviceInfo.fireAdId);
         PackageBuilder.addBoolean(parameters, "fire_tracking_enabled", deviceInfo.fireTrackingEnabled);
         PackageBuilder.addString(parameters, "google_app_set_id", deviceInfo.appSetId);
 
-        if (!containsPlayIds(parameters) && !containsFireIds(parameters)) {
+        if (!containsGoogleAdId(parameters) && !containsFireAdId(parameters)) {
             logger.warn("Google Advertising ID or Fire Advertising ID not detected, " +
                     "fallback to non Google Play and Fire identifiers will take place");
-            deviceInfo.reloadNonPlayIds(adjustConfig);
+            deviceInfo.readAndroidId(adjustConfig);
             PackageBuilder.addString(parameters, "android_id", deviceInfo.androidId);
         }
 
@@ -655,20 +668,20 @@ public class PackageBuilder {
         }
 
         // Device identifiers.
-        deviceInfo.reloadPlayIds(adjustConfig);
+        deviceInfo.reloadGoogleAdId(adjustConfig);
         PackageBuilder.addString(parameters, "android_uuid", activityStateCopy.uuid);
-        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.playAdId);
-        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.playAdIdAttempt);
-        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.playAdIdSource);
+        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.googleAdId);
+        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.googleAdIdReadAttempt);
+        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.googleAdIdSource);
         PackageBuilder.addBoolean(parameters, "tracking_enabled", deviceInfo.isTrackingEnabled);
         PackageBuilder.addString(parameters, "fire_adid", deviceInfo.fireAdId);
         PackageBuilder.addBoolean(parameters, "fire_tracking_enabled", deviceInfo.fireTrackingEnabled);
         PackageBuilder.addString(parameters, "google_app_set_id", deviceInfo.appSetId);
 
-        if (!containsPlayIds(parameters) && !containsFireIds(parameters)) {
+        if (!containsGoogleAdId(parameters) && !containsFireAdId(parameters)) {
             logger.warn("Google Advertising ID or Fire Advertising ID not detected, " +
                     "fallback to non Google Play and Fire identifiers will take place");
-            deviceInfo.reloadNonPlayIds(adjustConfig);
+            deviceInfo.readAndroidId(adjustConfig);
             PackageBuilder.addString(parameters, "android_id", deviceInfo.androidId);
         }
 
@@ -733,20 +746,20 @@ public class PackageBuilder {
                 adjustThirdPartySharing.partnerSharingSettings);
 
         // Device identifiers.
-        deviceInfo.reloadPlayIds(adjustConfig);
+        deviceInfo.reloadGoogleAdId(adjustConfig);
         PackageBuilder.addString(parameters, "android_uuid", activityStateCopy.uuid);
-        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.playAdId);
-        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.playAdIdAttempt);
-        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.playAdIdSource);
+        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.googleAdId);
+        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.googleAdIdReadAttempt);
+        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.googleAdIdSource);
         PackageBuilder.addBoolean(parameters, "tracking_enabled", deviceInfo.isTrackingEnabled);
         PackageBuilder.addString(parameters, "fire_adid", deviceInfo.fireAdId);
         PackageBuilder.addBoolean(parameters, "fire_tracking_enabled", deviceInfo.fireTrackingEnabled);
         PackageBuilder.addString(parameters, "google_app_set_id", deviceInfo.appSetId);
 
-        if (!containsPlayIds(parameters) && !containsFireIds(parameters)) {
+        if (!containsGoogleAdId(parameters) && !containsFireAdId(parameters)) {
             logger.warn("Google Advertising ID or Fire Advertising ID not detected, " +
                     "fallback to non Google Play and Fire identifiers will take place");
-            deviceInfo.reloadNonPlayIds(adjustConfig);
+            deviceInfo.readAndroidId(adjustConfig);
             PackageBuilder.addString(parameters, "android_id", deviceInfo.androidId);
         }
 
@@ -802,20 +815,20 @@ public class PackageBuilder {
                 consentMeasurement ? "enable" : "disable");
 
         // Device identifiers.
-        deviceInfo.reloadPlayIds(adjustConfig);
+        deviceInfo.reloadGoogleAdId(adjustConfig);
         PackageBuilder.addString(parameters, "android_uuid", activityStateCopy.uuid);
-        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.playAdId);
-        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.playAdIdAttempt);
-        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.playAdIdSource);
+        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.googleAdId);
+        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.googleAdIdReadAttempt);
+        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.googleAdIdSource);
         PackageBuilder.addBoolean(parameters, "tracking_enabled", deviceInfo.isTrackingEnabled);
         PackageBuilder.addString(parameters, "fire_adid", deviceInfo.fireAdId);
         PackageBuilder.addBoolean(parameters, "fire_tracking_enabled", deviceInfo.fireTrackingEnabled);
         PackageBuilder.addString(parameters, "google_app_set_id", deviceInfo.appSetId);
 
-        if (!containsPlayIds(parameters) && !containsFireIds(parameters)) {
+        if (!containsGoogleAdId(parameters) && !containsFireAdId(parameters)) {
             logger.warn("Google Advertising ID or Fire Advertising ID not detected, " +
                     "fallback to non Google Play and Fire identifiers will take place");
-            deviceInfo.reloadNonPlayIds(adjustConfig);
+            deviceInfo.readAndroidId(adjustConfig);
             PackageBuilder.addString(parameters, "android_id", deviceInfo.androidId);
         }
 
@@ -869,20 +882,20 @@ public class PackageBuilder {
         PackageBuilder.addMapJson(parameters, "partner_params", Util.mergeParameters(this.globalParameters.partnerParameters, adjustAdRevenue.partnerParameters, "Partner"));
 
         // Device identifiers.
-        deviceInfo.reloadPlayIds(adjustConfig);
+        deviceInfo.reloadGoogleAdId(adjustConfig);
         PackageBuilder.addString(parameters, "android_uuid", activityStateCopy.uuid);
-        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.playAdId);
-        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.playAdIdAttempt);
-        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.playAdIdSource);
+        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.googleAdId);
+        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.googleAdIdReadAttempt);
+        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.googleAdIdSource);
         PackageBuilder.addBoolean(parameters, "tracking_enabled", deviceInfo.isTrackingEnabled);
         PackageBuilder.addString(parameters, "fire_adid", deviceInfo.fireAdId);
         PackageBuilder.addBoolean(parameters, "fire_tracking_enabled", deviceInfo.fireTrackingEnabled);
         PackageBuilder.addString(parameters, "google_app_set_id", deviceInfo.appSetId);
 
-        if (!containsPlayIds(parameters) && !containsFireIds(parameters)) {
+        if (!containsGoogleAdId(parameters) && !containsFireAdId(parameters)) {
             logger.warn("Google Advertising ID or Fire Advertising ID not detected, " +
                         "fallback to non Google Play and Fire identifiers will take place");
-            deviceInfo.reloadNonPlayIds(adjustConfig);
+            deviceInfo.readAndroidId(adjustConfig);
             PackageBuilder.addString(parameters, "android_id", deviceInfo.androidId);
         }
 
@@ -907,7 +920,7 @@ public class PackageBuilder {
         PackageBuilder.addString(parameters, "external_device_id", adjustConfig.externalDeviceId);
         PackageBuilder.addString(parameters, "fb_id", deviceInfo.fbAttributionId);
         PackageBuilder.addString(parameters, "hardware_name", deviceInfo.hardwareName);
-        PackageBuilder.addString(parameters, "installed_at", deviceInfo.appInstallTime);
+        PackageBuilder.addDateInMilliseconds(parameters, "installed_at", deviceInfo.appInstallTime);
         PackageBuilder.addString(parameters, "language", deviceInfo.language);
         PackageBuilder.addString(parameters, "mcc", deviceInfo.mcc);
         PackageBuilder.addString(parameters, "mnc", deviceInfo.mnc);
@@ -962,20 +975,20 @@ public class PackageBuilder {
         }
 
         // Device identifiers.
-        deviceInfo.reloadPlayIds(adjustConfig);
+        deviceInfo.reloadGoogleAdId(adjustConfig);
         PackageBuilder.addString(parameters, "android_uuid", activityStateCopy.uuid);
-        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.playAdId);
-        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.playAdIdAttempt);
-        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.playAdIdSource);
+        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.googleAdId);
+        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.googleAdIdReadAttempt);
+        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.googleAdIdSource);
         PackageBuilder.addBoolean(parameters, "tracking_enabled", deviceInfo.isTrackingEnabled);
         PackageBuilder.addString(parameters, "fire_adid", deviceInfo.fireAdId);
         PackageBuilder.addBoolean(parameters, "fire_tracking_enabled", deviceInfo.fireTrackingEnabled);
         PackageBuilder.addString(parameters, "google_app_set_id", deviceInfo.appSetId);
 
-        if (!containsPlayIds(parameters) && !containsFireIds(parameters)) {
+        if (!containsGoogleAdId(parameters) && !containsFireAdId(parameters)) {
             logger.warn("Google Advertising ID or Fire Advertising ID not detected, " +
                     "fallback to non Google Play and Fire identifiers will take place");
-            deviceInfo.reloadNonPlayIds(adjustConfig);
+            deviceInfo.readAndroidId(adjustConfig);
             PackageBuilder.addString(parameters, "android_id", deviceInfo.androidId);
         }
 
@@ -1004,7 +1017,7 @@ public class PackageBuilder {
         PackageBuilder.addString(parameters, "external_device_id", adjustConfig.externalDeviceId);
         PackageBuilder.addString(parameters, "fb_id", deviceInfo.fbAttributionId);
         PackageBuilder.addString(parameters, "hardware_name", deviceInfo.hardwareName);
-        PackageBuilder.addString(parameters, "installed_at", deviceInfo.appInstallTime);
+        PackageBuilder.addDateInMilliseconds(parameters, "installed_at", deviceInfo.appInstallTime);
         PackageBuilder.addString(parameters, "language", deviceInfo.language);
         PackageBuilder.addString(parameters, "mcc", deviceInfo.mcc);
         PackageBuilder.addString(parameters, "mnc", deviceInfo.mnc);
@@ -1061,19 +1074,19 @@ public class PackageBuilder {
         }
 
         // Device identifiers.
-        deviceInfo.reloadPlayIds(adjustConfig);
+        deviceInfo.reloadGoogleAdId(adjustConfig);
         PackageBuilder.addString(parameters, "android_uuid", activityStateCopy.uuid);
-        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.playAdId);
-        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.playAdIdAttempt);
-        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.playAdIdSource);
+        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.googleAdId);
+        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.googleAdIdReadAttempt);
+        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.googleAdIdSource);
         PackageBuilder.addBoolean(parameters, "tracking_enabled", deviceInfo.isTrackingEnabled);
         PackageBuilder.addString(parameters, "fire_adid", deviceInfo.fireAdId);
         PackageBuilder.addBoolean(parameters, "fire_tracking_enabled", deviceInfo.fireTrackingEnabled);
 
-        if (!containsPlayIds(parameters) && !containsFireIds(parameters)) {
+        if (!containsGoogleAdId(parameters) && !containsFireAdId(parameters)) {
             logger.warn("Google Advertising ID or Fire Advertising ID not detected, " +
                     "fallback to non Google Play and Fire identifiers will take place");
-            deviceInfo.reloadNonPlayIds(adjustConfig);
+            deviceInfo.readAndroidId(adjustConfig);
             PackageBuilder.addString(parameters, "android_id", deviceInfo.androidId);
         }
 
@@ -1098,7 +1111,7 @@ public class PackageBuilder {
         PackageBuilder.addString(parameters, "external_device_id", adjustConfig.externalDeviceId);
         PackageBuilder.addString(parameters, "fb_id", deviceInfo.fbAttributionId);
         PackageBuilder.addString(parameters, "hardware_name", deviceInfo.hardwareName);
-        PackageBuilder.addString(parameters, "installed_at", deviceInfo.appInstallTime);
+        PackageBuilder.addDateInMilliseconds(parameters, "installed_at", deviceInfo.appInstallTime);
         PackageBuilder.addString(parameters, "language", deviceInfo.language);
         PackageBuilder.addString(parameters, "mcc", deviceInfo.mcc);
         PackageBuilder.addString(parameters, "mnc", deviceInfo.mnc);
@@ -1150,19 +1163,19 @@ public class PackageBuilder {
         }
 
         // Device identifiers.
-        deviceInfo.reloadPlayIds(adjustConfig);
+        deviceInfo.reloadGoogleAdId(adjustConfig);
         PackageBuilder.addString(parameters, "android_uuid", activityStateCopy.uuid);
-        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.playAdId);
-        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.playAdIdAttempt);
-        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.playAdIdSource);
+        PackageBuilder.addString(parameters, "gps_adid", deviceInfo.googleAdId);
+        PackageBuilder.addLong(parameters, "gps_adid_attempt", deviceInfo.googleAdIdReadAttempt);
+        PackageBuilder.addString(parameters, "gps_adid_src", deviceInfo.googleAdIdSource);
         PackageBuilder.addBoolean(parameters, "tracking_enabled", deviceInfo.isTrackingEnabled);
         PackageBuilder.addString(parameters, "fire_adid", deviceInfo.fireAdId);
         PackageBuilder.addBoolean(parameters, "fire_tracking_enabled", deviceInfo.fireTrackingEnabled);
 
-        if (!containsPlayIds(parameters) && !containsFireIds(parameters)) {
+        if (!containsGoogleAdId(parameters) && !containsFireAdId(parameters)) {
             logger.warn("Google Advertising ID or Fire Advertising ID not detected, " +
                     "fallback to non Google Play and Fire identifiers will take place");
-            deviceInfo.reloadNonPlayIds(adjustConfig);
+            deviceInfo.readAndroidId(adjustConfig);
             PackageBuilder.addString(parameters, "android_id", deviceInfo.androidId);
         }
 
@@ -1187,7 +1200,7 @@ public class PackageBuilder {
         PackageBuilder.addString(parameters, "external_device_id", adjustConfig.externalDeviceId);
         PackageBuilder.addString(parameters, "fb_id", deviceInfo.fbAttributionId);
         PackageBuilder.addString(parameters, "hardware_name", deviceInfo.hardwareName);
-        PackageBuilder.addString(parameters, "installed_at", deviceInfo.appInstallTime);
+        PackageBuilder.addDateInMilliseconds(parameters, "installed_at", deviceInfo.appInstallTime);
         PackageBuilder.addString(parameters, "language", deviceInfo.language);
         PackageBuilder.addString(parameters, "mcc", deviceInfo.mcc);
         PackageBuilder.addString(parameters, "mnc", deviceInfo.mnc);
@@ -1244,9 +1257,56 @@ public class PackageBuilder {
         if (adjustConfig.playStoreKidsComplianceEnabled) {
             PackageBuilder.addLong(parameters, "ff_play_store_kids_app", 1);
         }
+
+        if (firstSessionDelayManager.wasSet()) {
+            PackageBuilder.addBoolean(parameters, "ff_first_session_delay", true);
+        }
+
+        if (!adjustConfig.isGoogleAdIdReadingEnabled) {
+            PackageBuilder.addBoolean(parameters, "ff_gps_adid_disabled", true);
+        }
+
+        if (!adjustConfig.isAndroidIdReadingEnabled) {
+            PackageBuilder.addBoolean(parameters, "ff_android_id_disabled", true);
+        }
+
+        if (!adjustConfig.isAppSetIdReadingEnabled) {
+            PackageBuilder.addBoolean(parameters, "ff_app_set_id_disabled", true);
+        }
+
+        if (!adjustConfig.isFbIdReadingEnabled) {
+            PackageBuilder.addBoolean(parameters, "ff_fb_id_disabled", true);
+        }
+
+        if (!adjustConfig.isFireAdIdReadingEnabled) {
+            PackageBuilder.addBoolean(parameters, "ff_fire_adid_disabled", true);
+        }
+
+        if (!adjustConfig.isDeviceIdsFromPluginsReadingEnabled) {
+            PackageBuilder.addBoolean(parameters, "ff_plugins_device_ids_disabled", true);
+        }
+
+        if (adjustConfig.onRemoteTriggerListener != null) {
+            PackageBuilder.addBoolean(parameters, "ff_remote_triggers_callback", true);
+        }
+    }
+
+    private void injectStoreInfoToParameters(Map<String, String> parameters) {
+        if (deviceInfo.storeInfoFromClient != null) {
+            PackageBuilder.addString(parameters, "store_name_from_client", deviceInfo.storeInfoFromClient.storeName);
+            PackageBuilder.addString(parameters, "store_app_id_from_client", deviceInfo.storeInfoFromClient.storeAppId);
+        }
+        PackageBuilder.addString(parameters, "store_name_from_system", deviceInfo.storeIdFromSystem);
+        PackageBuilder.addString(parameters, "initiating_package_name", deviceInfo.initiatingPackageName);
+        PackageBuilder.addString(parameters, "originating_package_name", deviceInfo.originatingPackageName);
+        PackageBuilder.addBoolean(parameters, "is_system_app", deviceInfo.isSystemApp);
+        PackageBuilder.addBoolean(parameters, "is_updated_system_app", deviceInfo.isUpdatedSystemApp);
     }
 
     public static void addString(Map<String, String> parameters, String key, String value) {
+        if (parameters == null) {
+            return;
+        }
         if (TextUtils.isEmpty(value)) {
             return;
         }
@@ -1254,6 +1314,9 @@ public class PackageBuilder {
     }
 
     public static void addBoolean(Map<String, String> parameters, String key, Boolean value) {
+        if (parameters == null) {
+            return;
+        }
         if (value == null) {
             return;
         }
@@ -1262,6 +1325,9 @@ public class PackageBuilder {
     }
 
     static void addJsonObject(Map<String, String> parameters, String key, JSONObject jsonObject) {
+        if (parameters == null) {
+            return;
+        }
         if (jsonObject == null) {
             return;
         }
@@ -1270,6 +1336,9 @@ public class PackageBuilder {
     }
 
     static void addMapJson(Map<String, String> parameters, String key, Map map) {
+        if (parameters == null) {
+            return;
+        }
         if (map == null) {
             return;
         }
@@ -1283,6 +1352,9 @@ public class PackageBuilder {
     }
 
     public static void addLong(Map<String, String> parameters, String key, long value) {
+        if (parameters == null) {
+            return;
+        }
         if (value < 0) {
             return;
         }
@@ -1291,6 +1363,9 @@ public class PackageBuilder {
     }
 
     public static void addDouble(Map<String, String> parameters, String key, double value) {
+        if (parameters == null) {
+            return;
+        }
         if (value < 0.0) {
             return;
         }
@@ -1299,6 +1374,9 @@ public class PackageBuilder {
     }
 
     private static void addDateInMilliseconds(Map<String, String> parameters, String key, long value) {
+        if (parameters == null) {
+            return;
+        }
         if (value <= 0) {
             return;
         }
@@ -1307,6 +1385,9 @@ public class PackageBuilder {
     }
 
     private static void addDateInSeconds(Map<String, String> parameters, String key, long value) {
+        if (parameters == null) {
+            return;
+        }
         if (value <= 0) {
             return;
         }
@@ -1315,6 +1396,9 @@ public class PackageBuilder {
     }
 
     private static void addDate(Map<String, String> parameters, String key, Date value) {
+        if (parameters == null) {
+            return;
+        }
         if (value == null) {
             return;
         }
@@ -1323,6 +1407,9 @@ public class PackageBuilder {
     }
 
     private static void addDuration(Map<String, String> parameters, String key, long durationInMilliSeconds) {
+        if (parameters == null) {
+            return;
+        }
         if (durationInMilliSeconds < 0) {
             return;
         }
@@ -1331,6 +1418,9 @@ public class PackageBuilder {
     }
 
     private static void addDouble(Map<String, String> parameters, String key, Double value) {
+        if (parameters == null) {
+            return;
+        }
         if (value == null) {
             return;
         }
@@ -1339,6 +1429,9 @@ public class PackageBuilder {
     }
 
     private static void addDoubleWithoutRounding(Map<String, String> parameters, String key, Double value) {
+        if (parameters == null) {
+            return;
+        }
         if (value == null) {
             return;
         }
@@ -1347,6 +1440,9 @@ public class PackageBuilder {
     }
 
     private static void addInteger(Map<String, String> parameters, String key, Integer value) {
+        if (parameters == null) {
+            return;
+        }
         if (value == null) {
             return;
         }
@@ -1354,14 +1450,14 @@ public class PackageBuilder {
         PackageBuilder.addString(parameters, key, intString);
     }
 
-    private boolean containsPlayIds(Map<String, String> parameters) {
+    private boolean containsGoogleAdId(Map<String, String> parameters) {
         if (parameters == null) {
             return false;
         }
         return parameters.containsKey("gps_adid");
     }
 
-    private boolean containsFireIds(Map<String, String> parameters) {
+    private boolean containsFireAdId(Map<String, String> parameters) {
         if (parameters == null) {
             return false;
         }
@@ -1383,6 +1479,12 @@ public class PackageBuilder {
                 logger.info("Missing Device IDs. COPPA enabled.");
             } else if (adjustConfig.playStoreKidsComplianceEnabled) {
                 logger.info("Missing Device IDs. Play store kids compliance enabled.");
+            } else if (!adjustConfig.isGoogleAdIdReadingEnabled) {
+                logger.info("Missing Google Advertising ID, reading disabled.");
+            } else if (!adjustConfig.isAndroidIdReadingEnabled) {
+                logger.info("Missing Android ID, reading disabled.");
+            } else if (!adjustConfig.isFireAdIdReadingEnabled) {
+                logger.info("Missing Fire Advertising ID, reading disabled.");
             } else {
                 logger.error("Missing Device IDs. Please check if Proguard is correctly set with Adjust SDK");
             }

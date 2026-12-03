@@ -7,6 +7,7 @@ import org.json.JSONObject;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.text.TextUtils;
 
 /**
  * Class used for shared preferences manipulation.
@@ -40,6 +41,8 @@ public class SharedPreferencesManager {
 
     private static final String PREFS_KEY_DEEPLINK_URL = "deeplink_url";
 
+    private static final String PREFS_KEY_DEEPLINK_REFERRER = "deeplink_referrer";
+
     private static final String PREFS_KEY_DEEPLINK_CLICK_TIME = "deeplink_click_time";
 
     private static final String PREFS_KEY_DEEPLINK_URL_CACHED = "deeplink_url_cached";
@@ -51,6 +54,10 @@ public class SharedPreferencesManager {
             = "preinstall_system_installer_referrer";
 
     private static final String PREFS_KEY_CONTROL_PARAMS = "control_params";
+
+    private static final String PREFS_KEY_LVL_TRACKED = "lvl_tracked";
+
+    private static final String PREFS_KEY_TPS_RESULT_SETTINGS = "tps_result_settings";
 
     /**
      * Index for raw referrer string content in saved JSONArray object.
@@ -374,17 +381,29 @@ public class SharedPreferencesManager {
         remove(PREFS_KEY_GDPR_FORGET_ME);
     }
 
-    public synchronized void saveDeeplink(final Uri deeplink, final long clickTime) {
+    public synchronized void saveDeeplink(final AdjustDeeplink deeplink, final long clickTime) {
         if (deeplink == null) {
             return;
         }
 
-        saveString(PREFS_KEY_DEEPLINK_URL, deeplink.toString());
+        if (deeplink.url == null) {
+            return;
+        }
+
+        saveString(PREFS_KEY_DEEPLINK_URL, deeplink.url.toString());
         saveLong(PREFS_KEY_DEEPLINK_CLICK_TIME, clickTime);
+
+        if (deeplink.referrer != null) {
+            saveString(PREFS_KEY_DEEPLINK_REFERRER, deeplink.referrer.toString());
+        }
     }
 
     public synchronized String getDeeplinkUrl() {
         return getString(PREFS_KEY_DEEPLINK_URL);
+    }
+
+    public synchronized String getDeeplinkReferrer() {
+        return getString(PREFS_KEY_DEEPLINK_REFERRER);
     }
 
     public synchronized long getDeeplinkClickTime() {
@@ -393,6 +412,7 @@ public class SharedPreferencesManager {
 
     public synchronized void removeDeeplink() {
         remove(PREFS_KEY_DEEPLINK_URL);
+        remove(PREFS_KEY_DEEPLINK_REFERRER);
         remove(PREFS_KEY_DEEPLINK_CLICK_TIME);
     }
 
@@ -454,6 +474,40 @@ public class SharedPreferencesManager {
         }
 
         return null;
+    }
+
+
+    /**
+     * Save information that license verification has been tracked to shared preferences.
+     */
+    public synchronized void setLicenseVerificationTracked() {
+        saveBoolean(PREFS_KEY_LVL_TRACKED, true);
+    }
+
+    /**
+     * Get information if license verification has been tracked from shared preferences. If no info, default to false.
+     *
+     * @return boolean indicating whether license verification has been tracked or not
+     */
+    public synchronized boolean getLicenseVerificationTracked() {
+        return getBoolean(PREFS_KEY_LVL_TRACKED, false);
+    }
+
+    public synchronized void saveThirdPartySharingResult(final AdjustThirdPartySharingResult thirdPartySharingResult) {
+        try {
+            saveString(PREFS_KEY_TPS_RESULT_SETTINGS, thirdPartySharingResult.getThirdPartySharingSettingsJson());
+        } catch (Throwable t) {
+        }
+    }
+
+    public synchronized AdjustThirdPartySharingResult getThirdPartySharingResult() {
+        String thirdPartySharingSettingsJson = getString(PREFS_KEY_TPS_RESULT_SETTINGS);
+
+        if (TextUtils.isEmpty(thirdPartySharingSettingsJson)) {
+            return null;
+        }
+
+        return new AdjustThirdPartySharingResult(thirdPartySharingSettingsJson);
     }
 
     /**

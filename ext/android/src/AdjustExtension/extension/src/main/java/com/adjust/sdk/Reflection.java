@@ -4,9 +4,9 @@ import android.content.Context;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
-import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 public class Reflection {
     public static Object getAdvertisingInfoObject(Context context) throws Exception {
@@ -41,20 +41,20 @@ public class Reflection {
         return null;
     }
 
-    public static String getPlayAdId(Context context, Object AdvertisingInfoObject) {
+    public static String getGoogleAdId(Context context, Object AdvertisingInfoObject) {
         try {
-            String playAdid = (String) invokeInstanceMethod(AdvertisingInfoObject, "getId", null);
-            return playAdid;
+            String googleAdId = (String) invokeInstanceMethod(AdvertisingInfoObject, "getId", null);
+            return googleAdId;
         } catch (Throwable t) {
             return null;
         }
     }
 
-    public static Boolean isPlayTrackingEnabled(Context context, Object AdvertisingInfoObject) {
+    public static Boolean isGoogleAdIdTrackingEnabled(Context context, Object AdvertisingInfoObject) {
         try {
             Boolean isLimitedTrackingEnabled = (Boolean) invokeInstanceMethod(AdvertisingInfoObject, "isLimitAdTrackingEnabled", null);
-            Boolean isPlayTrackingEnabled = (isLimitedTrackingEnabled == null ? null : !isLimitedTrackingEnabled);
-            return isPlayTrackingEnabled;
+            Boolean isGoogleAdIdTrackingEnabled = (isLimitedTrackingEnabled == null ? null : !isLimitedTrackingEnabled);
+            return isGoogleAdIdTrackingEnabled;
         } catch (Throwable t) {
             return null;
         }
@@ -70,6 +70,18 @@ public class Reflection {
         } catch (Exception e) {
         }
         return referrerDetails;
+    }
+
+    public static LicenseData getLicenseRequiredData(Context context, ILogger logger, long timestamp) {
+        LicenseData licenseData = null;
+        try {
+            licenseData = (LicenseData) invokeStaticMethod("com.adjust.sdk.google.lvl.Util",
+                    "getLicenseRequiredData",
+                    new Class[]{Context.class, ILogger.class, long.class},
+                    context, logger, timestamp);
+        } catch (Exception e) {
+        }
+        return licenseData;
     }
 
     public static ReferrerDetails getHuaweiAdsReferrer(Context context, ILogger logger) {
@@ -146,8 +158,8 @@ public class Reflection {
             Object appSetInfoObject =
               invokeStaticMethod("com.google.android.gms.tasks.Tasks",
                 "await",
-                new Class[]{forName("com.google.android.gms.tasks.Task")},
-                taskWithAppSetInfoObject);
+                new Class[]{forName("com.google.android.gms.tasks.Task"), long.class, TimeUnit.class},
+                taskWithAppSetInfoObject, 1L, TimeUnit.SECONDS);
 
             return (String) invokeInstanceMethod(appSetInfoObject,
               "getId", null);

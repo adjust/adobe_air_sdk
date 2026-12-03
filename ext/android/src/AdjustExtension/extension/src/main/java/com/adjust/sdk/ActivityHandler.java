@@ -10,7 +10,12 @@
 package com.adjust.sdk;
 
 import static com.adjust.sdk.Constants.ACTIVITY_STATE_FILENAME;
+import static com.adjust.sdk.Constants.ADID_TIMEOUT_TIMER_NAME;
 import static com.adjust.sdk.Constants.ATTRIBUTION_FILENAME;
+import static com.adjust.sdk.Constants.ATTRIBUTION_TIMEOUT_TIMER_NAME;
+import static com.adjust.sdk.Constants.CONNECTION_TIMEOUT;
+import static com.adjust.sdk.Constants.CONNECTION_TIMEOUT_VERIFY;
+import static com.adjust.sdk.Constants.EVENT_METADATA_FILENAME;
 import static com.adjust.sdk.Constants.GLOBAL_CALLBACK_PARAMETERS_FILENAME;
 import static com.adjust.sdk.Constants.GLOBAL_PARTNER_PARAMETERS_FILENAME;
 import static com.adjust.sdk.Constants.REFERRER_API_HUAWEI_ADS;
@@ -19,6 +24,7 @@ import static com.adjust.sdk.Constants.REFERRER_API_META;
 import static com.adjust.sdk.Constants.REFERRER_API_SAMSUNG;
 import static com.adjust.sdk.Constants.REFERRER_API_VIVO;
 import static com.adjust.sdk.Constants.REFERRER_API_XIAOMI;
+import static com.adjust.sdk.Constants.TPS_SETTINGS_TIMEOUT_TIMER_NAME;
 
 import android.app.ActivityManager;
 import android.content.Context;
@@ -40,6 +46,7 @@ import com.adjust.sdk.scheduler.ThreadExecutor;
 import com.adjust.sdk.scheduler.TimerCycle;
 import com.adjust.sdk.scheduler.TimerOnce;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.InputStream;
@@ -66,8 +73,9 @@ public class ActivityHandler
     private static final String GLOBAL_CALLBACK_PARAMETERS_NAME = "Global Callback parameters";
     private static final String GLOBAL_PARTNER_PARAMETERS_NAME = "Global Partner parameters";
     private static final String GLOBAL_PARAMETERS_NAME = "Global parameters";
+    private static final String EVENT_METADATA_NAME = "Event metadata";
 
-    private ThreadExecutor executor;
+    ThreadExecutor executor;
     private IPackageHandler packageHandler;
     private ActivityState activityState;
     private ILogger logger;
@@ -81,15 +89,23 @@ public class ActivityHandler
     private DeviceInfo deviceInfo;
     private AdjustConfig adjustConfig; // always valid after construction
     private AdjustAttribution attribution;
+    private AdjustThirdPartySharingResult thirdPartySharingResult;
     private IAttributionHandler attributionHandler;
     private ISdkClickHandler sdkClickHandler;
     private IPurchaseVerificationHandler purchaseVerificationHandler;
     private GlobalParameters globalParameters;
     private InstallReferrer installReferrer;
     private OnDeeplinkResolvedListener cachedDeeplinkResolutionCallback;
-    private ArrayList<OnAdidReadListener> cachedAdidReadCallbacks = new ArrayList<>();
+    private final ArrayList<OnAdidReadListener> cachedAdidReadCallbacks = new ArrayList<>();
+    private final ArrayList<AdjustTimeoutCallback> cachedAdidReadTimeoutCallbacks = new ArrayList<>();
     private SystemLifecycle systemLifecycle;
-    private ArrayList<OnAttributionReadListener> cachedAttributionReadCallbacks = new ArrayList<>();
+    private final ArrayList<OnAttributionReadListener> cachedAttributionReadCallbacks = new ArrayList<>();
+    private final ArrayList<AdjustTimeoutCallback> cachedAttributionReadTimeoutCallbacks = new ArrayList<>();
+    private List<AdjustThirdPartySharing> cachedAdjustThirdPartySharingArray;
+    private final ArrayList<AdjustTimeoutCallback> cachedThirdPartySharingTimeoutCallbacks = new ArrayList<>();
+    private Boolean cachedLastMeasurementConsentTrack;
+    private FirstSessionDelayManager firstSessionDelayManager;
+    private @NonNull EventMetadata eventMetadata = new EventMetadata();
 
     @Override
     public void teardown() {
@@ -126,6 +142,7 @@ public class ActivityHandler
         teardownActivityStateS();
         teardownAttributionS();
         teardownAllGlobalParametersS();
+        teardownEventMetadataS();
 
         packageHandler = null;
         logger = null;
@@ -146,6 +163,7 @@ public class ActivityHandler
         deleteAttribution(context);
         deleteGlobalCallbackParameters(context);
         deleteGlobalPartnerParameters(context);
+        deleteEventMetadata(context);
 
         SharedPreferencesManager.getDefaultInstance(context).clear();
     }
@@ -155,7 +173,6 @@ public class ActivityHandler
         boolean offline;
         boolean firstLaunch;
         boolean sessionResponseProcessed;
-        boolean firstSdkStart;
         boolean preinstallHasBeenRead;
         Boolean foregroundOrElseBackground;
 
@@ -189,20 +206,8 @@ public class ActivityHandler
             return firstLaunch;
         }
 
-        public boolean isNotFirstLaunch() {
-            return !firstLaunch;
-        }
-
         public boolean hasSessionResponseNotBeenProcessed() {
             return !sessionResponseProcessed;
-        }
-
-        public boolean hasFirstSdkStartOcurred() {
-            return firstSdkStart;
-        }
-
-        public boolean hasFirstSdkStartNotOcurred() {
-            return !firstSdkStart;
         }
 
         public boolean hasPreinstallBeenRead() {
@@ -212,23 +217,31 @@ public class ActivityHandler
 
     // region SystemLifecycleCallback
     @Override public void onActivityLifecycle(final boolean foregroundOrElseBackground) {
-        executor.submit(() -> {
-            if (internalState.foregroundOrElseBackground != null
-              && internalState.foregroundOrElseBackground.booleanValue()
-                == foregroundOrElseBackground)
-            {
-                return;
-            }
-            // received foregroundOrElseBackground is strictly different from internal state one
+        try {
+            executor.submit(() -> {
+                firstSessionDelayManager.apiActionI("activity state", () -> {
+                    if (internalState.foregroundOrElseBackground != null
+                      && internalState.foregroundOrElseBackground.booleanValue()
+                      == foregroundOrElseBackground) {
+                        return;
+                    }
+                    // received foregroundOrElseBackground is strictly different from internal state one
 
-            this.internalState.foregroundOrElseBackground = foregroundOrElseBackground;
+                    this.internalState.foregroundOrElseBackground = foregroundOrElseBackground;
 
-            if (foregroundOrElseBackground) {
-                onResumeI();
-            } else {
-                onPauseI();
+                    if (foregroundOrElseBackground) {
+                        onResumeI();
+                    } else {
+                        onPauseI();
+                    }
+
+                });
+            });
+        } catch (Exception e) {
+            if (logger != null) {
+                logger.error("Exception while executing onActivityLifecycle task");
             }
-        });
+        }
     }
     // endregion
 
@@ -249,12 +262,24 @@ public class ActivityHandler
         internalState.offline = adjustConfig.startOffline;
         // does not have the session response by default
         internalState.sessionResponseProcessed = false;
-        // does not have first start by default
-        internalState.firstSdkStart = false;
         // preinstall has not been read by default
         internalState.preinstallHasBeenRead = false;
 
-        executor.submit(() -> initI());
+        cachedAdjustThirdPartySharingArray = null;
+        cachedLastMeasurementConsentTrack = null;
+
+        firstSessionDelayManager = new FirstSessionDelayManager(this);
+
+        executor.submit(() -> {
+            // has to be read in the background
+            readAttributionI(adjustConfig.context);
+            readThirdPartySharingResultI(adjustConfig.context);
+            readActivityStateI(adjustConfig.context);
+            readEventMetadataI(adjustConfig.context);
+            firstSessionDelayManager.activityStateFileReadI();
+        });
+
+        //firstSessionDelayManager.delayOrInit(() -> initI());
     }
 
     @Override
@@ -275,6 +300,11 @@ public class ActivityHandler
     @Override
     public GlobalParameters getGlobalParameters() {
         return globalParameters;
+    }
+
+    @Override
+    public FirstSessionDelayManager getFirstSessionDelayManager() {
+        return firstSessionDelayManager;
     }
 
     @Override
@@ -351,22 +381,22 @@ public class ActivityHandler
 
     @Override
     public void trackEvent(final AdjustEvent event) {
-        executor.submit(new Runnable() {
-            @Override
-            public void run() {
-                if (internalState.hasFirstSdkStartNotOcurred()) {
-                    logger.warn("Event tracked before first activity resumed.\n" +
-                            "If it was triggered in the Application class, it might timestamp or even send an install long before the user opens the app.\n" +
-                            "Please check https://github.com/adjust/android_sdk#can-i-trigger-an-event-at-application-launch for more information.");
-                    startI();
-                }
-                trackEventI(event);
+        executor.submit(() -> firstSessionDelayManager.apiActionI("track event", () -> {
+            if (activityState == null) {
+                logger.warn("Event tracked before first activity resumed.\n" +
+                  "If it was triggered in the Application class, it might timestamp or even send an install long before the user opens the app.\n" +
+                  "Please check https://github.com/adjust/android_sdk#can-i-trigger-an-event-at-application-launch for more information.");
+                startI();
             }
-        });
+            trackEventI(event);
+        }));
     }
 
     @Override
     public void finishedTrackingActivity(ResponseData responseData) {
+        // process remote triggers from any response
+        processRemoteTriggers(responseData);
+
         // redirect session responses to attribution handler to check for attribution information
         if (responseData instanceof SessionResponseData) {
             logger.debug("Finished tracking session");
@@ -388,26 +418,25 @@ public class ActivityHandler
         if (responseData instanceof PurchaseVerificationResponseData) {
             launchPurchaseVerificationResponseTasks((PurchaseVerificationResponseData)responseData);
         }
+
+        // check if it's a third party sharing response
+        if (responseData instanceof ThirdPartySharingResponseData) {
+            launchThirdPartySharingResponseTasks((ThirdPartySharingResponseData)responseData);
+        }
     }
 
     @Override
     public void setEnabled(final boolean enabled) {
-        executor.submit(new Runnable() {
-            @Override
-            public void run() {
-                setEnabledI(enabled);
-            }
-        });
+        executor.submit(() -> firstSessionDelayManager.apiActionI(
+                (enabled ? "enable" : "disable"),
+                () -> setEnabledI(enabled)));
     }
 
     @Override
     public void setOfflineMode(final boolean offline) {
-        executor.submit(new Runnable() {
-            @Override
-            public void run() {
-                setOfflineModeI(offline);
-            }
-        });
+        executor.submit(() -> firstSessionDelayManager.apiActionI(
+                (offline ? "put SDK in offline mode" : "put SDK back to online mode"),
+                () -> setOfflineModeI(offline)));
     }
 
     @Override
@@ -416,13 +445,11 @@ public class ActivityHandler
     }
 
     @Override
-    public void isEnabled(OnIsEnabledListener onIsEnabledListener) {
-        executor.submit(new Runnable() {
-            @Override
-            public void run() {
-                onIsEnabledListener.onIsEnabledRead(isEnabledI());
-            }
-        });
+    public void isEnabled(final OnIsEnabledListener onIsEnabledListener) {
+        executor.submit(() -> firstSessionDelayManager.apiActionI(
+                "is SDK enabled",
+                () -> new Handler(adjustConfig.context.getMainLooper()).post(
+            () -> onIsEnabledListener.onIsEnabledRead(isEnabledI()))));
     }
 
     private boolean isEnabledI() {
@@ -434,24 +461,21 @@ public class ActivityHandler
     }
 
     @Override
-    public void processDeeplink(final Uri url, final long clickTime) {
-        executor.submit(new Runnable() {
-            @Override
-            public void run() {
-                processDeeplinkI(url, clickTime);
-            }
-        });
+    public void processDeeplink(final AdjustDeeplink deeplink, final long clickTime) {
+        executor.submit(() -> firstSessionDelayManager.apiActionI(
+                "process deep link",
+                () -> processDeeplinkI(deeplink, clickTime)));
     }
 
     @Override
-    public void processAndResolveDeeplink(final Uri url, final long clickTime, final OnDeeplinkResolvedListener callback) {
+    public void processAndResolveDeeplink(final AdjustDeeplink deeplink,
+                                          final long clickTime,
+                                          final OnDeeplinkResolvedListener callback)
+    {
         this.cachedDeeplinkResolutionCallback = callback;
-        executor.submit(new Runnable() {
-            @Override
-            public void run() {
-                processDeeplinkI(url, clickTime);
-            }
-        });
+        executor.submit(() -> firstSessionDelayManager.apiActionI(
+                "process and resolve deep link",
+                () -> processDeeplinkI(deeplink, clickTime)));
     }
 
     private void updateAdidI(final String adid) {
@@ -464,17 +488,58 @@ public class ActivityHandler
             writeActivityStateI();
         }
 
-        if (! cachedAdidReadCallbacks.isEmpty()) {
-            final ArrayList<OnAdidReadListener> cachedAdidReadCallbacksCopy =
-              new ArrayList<>(cachedAdidReadCallbacks);
+        ArrayList<OnAdidReadListener> cachedAdidReadCallbacksCopy = null;
+        synchronized (cachedAdidReadCallbacks) {
+            if (!cachedAdidReadCallbacks.isEmpty()) {
+                cachedAdidReadCallbacksCopy = new ArrayList<>(cachedAdidReadCallbacks);
+                cachedAdidReadCallbacks.clear();
+            }
+        }
 
-            cachedAdidReadCallbacks.clear();
+        // process regular adid callbacks
+        if (cachedAdidReadCallbacksCopy != null) {
+            ArrayList<OnAdidReadListener> finalCachedAdidReadCallbacksCopy = cachedAdidReadCallbacksCopy;
             new Handler(adjustConfig.context.getMainLooper()).post(new Runnable() {
                 @Override
                 public void run() {
-                    for (OnAdidReadListener onAdidReadListener : cachedAdidReadCallbacksCopy) {
+                    for (OnAdidReadListener onAdidReadListener : finalCachedAdidReadCallbacksCopy) {
                         if (onAdidReadListener != null) {
                             onAdidReadListener.onAdidRead(adid);
+                        }
+                    }
+                }
+            });
+        }
+
+        ArrayList<AdjustTimeoutCallback> cachedAdidReadTimeoutCallbacksCopy = null;
+        synchronized (cachedAdidReadTimeoutCallbacks) {
+            if (!cachedAdidReadTimeoutCallbacks.isEmpty()) {
+                cachedAdidReadTimeoutCallbacksCopy = new ArrayList<>(cachedAdidReadTimeoutCallbacks);
+                cachedAdidReadTimeoutCallbacks.clear();
+            }
+        }
+
+        // process timeout adid callbacks
+        if (cachedAdidReadTimeoutCallbacksCopy != null) {
+            ArrayList<AdjustTimeoutCallback> finalCachedAdidReadTimeoutCallbacksCopy = cachedAdidReadTimeoutCallbacksCopy;
+            new Handler(adjustConfig.context.getMainLooper()).post(new Runnable() {
+                @Override
+                public void run() {
+                    for (AdjustTimeoutCallback adjustTimeoutCallback : finalCachedAdidReadTimeoutCallbacksCopy) {
+                        if (adjustTimeoutCallback != null) {
+                            // cancel any pending timeout
+                            TimerOnce timerOnce = adjustTimeoutCallback.getTimeoutTimer();
+                            if (timerOnce != null) {
+                                timerOnce.cancel();
+                            }
+
+                            OnAdidReadListener onAdidReadListener = adjustTimeoutCallback.getOnAdidReadListener();
+                            if (onAdidReadListener != null) {
+                                onAdidReadListener.onAdidRead(adid);
+                            }
+
+                            // null callback to call it only once
+                            adjustTimeoutCallback.setOnAdidReadListener(null);
                         }
                     }
                 }
@@ -492,17 +557,56 @@ public class ActivityHandler
             return false;
         }
 
-        if (! cachedAttributionReadCallbacks.isEmpty()) {
-            final ArrayList<OnAttributionReadListener> cachedAttributionReadCallbacksCopy =
-                    new ArrayList<>(cachedAttributionReadCallbacks);
+        ArrayList<OnAttributionReadListener> cachedAttributionReadCallbacksCopy = null;
+        synchronized (cachedAttributionReadCallbacks) {
+            if (! cachedAttributionReadCallbacks.isEmpty()) {
+                cachedAttributionReadCallbacksCopy = new ArrayList<>(cachedAttributionReadCallbacks);
+                cachedAttributionReadCallbacks.clear();
+            }
+        }
 
-            cachedAttributionReadCallbacks.clear();
+        // process regular attribution callbacks
+        if (cachedAttributionReadCallbacksCopy != null) {
+            ArrayList<OnAttributionReadListener> finalCachedAttributionReadCallbacksCopy = cachedAttributionReadCallbacksCopy;
             new Handler(adjustConfig.context.getMainLooper()).post(new Runnable() {
                 @Override
                 public void run() {
-                    for (OnAttributionReadListener onAttributionReadListener : cachedAttributionReadCallbacksCopy) {
+                    for (OnAttributionReadListener onAttributionReadListener : finalCachedAttributionReadCallbacksCopy) {
                         if (onAttributionReadListener != null) {
                             onAttributionReadListener.onAttributionRead(attribution);
+                        }
+                    }
+                }
+            });
+        }
+
+        ArrayList<AdjustTimeoutCallback> cachedAttributionReadTimeoutCallbacksCopy = null;
+        synchronized (cachedAttributionReadTimeoutCallbacks) {
+            if (! cachedAttributionReadTimeoutCallbacks.isEmpty()) {
+                cachedAttributionReadTimeoutCallbacksCopy = new ArrayList<>(cachedAttributionReadTimeoutCallbacks);
+                cachedAttributionReadTimeoutCallbacks.clear();
+            }
+        }
+
+        // process timeout attribution callbacks
+        if (cachedAttributionReadTimeoutCallbacksCopy != null) {
+            ArrayList<AdjustTimeoutCallback> finalCachedAttributionReadTimeoutCallbacksCopy = cachedAttributionReadTimeoutCallbacksCopy;
+            new Handler(adjustConfig.context.getMainLooper()).post(new Runnable() {
+                @Override
+                public void run() {
+                    for (AdjustTimeoutCallback adjustTimeoutCallback : finalCachedAttributionReadTimeoutCallbacksCopy) {
+                        if (adjustTimeoutCallback != null) {
+                            // cancel any pending timeout
+                            TimerOnce timerOnce = adjustTimeoutCallback.getTimeoutTimer();
+                            if (timerOnce != null) {
+                                timerOnce.cancel();
+                            }
+                            OnAttributionReadListener onAttributionReadListener = adjustTimeoutCallback.getOnAttributionReadListener();
+                            if (onAttributionReadListener != null) {
+                                onAttributionReadListener.onAttributionRead(attribution);
+                            }
+                            // null callback to call it only once
+                            adjustTimeoutCallback.setOnAttributionReadListener(null);
                         }
                     }
                 }
@@ -519,6 +623,59 @@ public class ActivityHandler
         return true;
     }
 
+    private boolean updateThirdPartySharingSettingsI(final AdjustThirdPartySharingResult thirdPartySharingResult) {
+        if (thirdPartySharingResult == null) {
+            return false;
+        }
+
+        boolean thirdPartySharingSettingsChanged = !thirdPartySharingResult.equals(this.thirdPartySharingResult);
+        this.thirdPartySharingResult = thirdPartySharingResult;
+
+        if (thirdPartySharingSettingsChanged) {
+            final SharedPreferencesManager sharedPreferencesManager =
+                    SharedPreferencesManager.getDefaultInstance(getContext());
+            sharedPreferencesManager.saveThirdPartySharingResult(this.thirdPartySharingResult);
+        }
+
+        ArrayList<AdjustTimeoutCallback> cachedThirdPartySharingTimeoutCallbacksCopy = null;
+        synchronized (cachedThirdPartySharingTimeoutCallbacks) {
+            if (!cachedThirdPartySharingTimeoutCallbacks.isEmpty()) {
+                cachedThirdPartySharingTimeoutCallbacksCopy = new ArrayList<>(cachedThirdPartySharingTimeoutCallbacks);
+                cachedThirdPartySharingTimeoutCallbacks.clear();
+            }
+        }
+
+        // process third party sharing callbacks
+        if (cachedThirdPartySharingTimeoutCallbacksCopy != null) {
+            final AdjustThirdPartySharingResult thirdPartySharingResultCopy = this.thirdPartySharingResult;
+            ArrayList<AdjustTimeoutCallback> finalCachedThirdPartySharingTimeoutCallbacksCopy = cachedThirdPartySharingTimeoutCallbacksCopy;
+            new Handler(adjustConfig.context.getMainLooper()).post(new Runnable() {
+                @Override
+                public void run() {
+                    for (AdjustTimeoutCallback adjustTimeoutCallback : finalCachedThirdPartySharingTimeoutCallbacksCopy) {
+                        if (adjustTimeoutCallback != null) {
+                            // cancel any pending timeout
+                            TimerOnce timerOnce = adjustTimeoutCallback.getTimeoutTimer();
+                            if (timerOnce != null) {
+                                timerOnce.cancel();
+                            }
+
+                            OnThirdPartySharingSettingsReadListener listener = adjustTimeoutCallback.getOnThirdPartySharingSettingsReadListener();
+                            if (listener != null) {
+                                listener.onThirdPartySharingSettingsRead(thirdPartySharingResultCopy);
+                            }
+
+                            // null callback to call it only once
+                            adjustTimeoutCallback.setOnThirdPartySharingSettingsReadListener(null);
+                        }
+                    }
+                }
+            });
+        }
+
+        return thirdPartySharingSettingsChanged;
+    }
+
     @Override
     public void setAskingAttribution(final boolean askingAttribution) {
         executor.submit(new Runnable() {
@@ -531,22 +688,16 @@ public class ActivityHandler
 
     @Override
     public void sendReftagReferrer() {
-        executor.submit(new Runnable() {
-            @Override
-            public void run() {
-                sendReftagReferrerI();
-            }
-        });
+        executor.submit(() -> firstSessionDelayManager.apiActionI(
+                "send referrer",
+                () -> sendReftagReferrerI()));
     }
 
     @Override
     public void sendPreinstallReferrer() {
-        executor.submit(new Runnable() {
-            @Override
-            public void run() {
-                sendPreinstallReferrerI();
-            }
-        });
+        executor.submit(() -> firstSessionDelayManager.apiActionI(
+                "send preinstall referrer",
+                () -> sendPreinstallReferrerI()));
     }
 
     @Override
@@ -559,6 +710,17 @@ public class ActivityHandler
             }
         });
     }
+
+    @Override
+    public void sendLicenseVerificationData(final LicenseData licenseVerificationData) {
+        executor.submit(new Runnable() {
+            @Override
+            public void run() {
+                sendLicenseVerificationDataI(licenseVerificationData);
+            }
+        });
+    }
+
 
     @Override
     public void launchEventResponseTasks(final EventResponseData eventResponseData) {
@@ -610,134 +772,128 @@ public class ActivityHandler
         });
     }
 
-    @Override
-    public void addGlobalCallbackParameter(final String key, final String value) {
+    private void launchThirdPartySharingResponseTasks(final ThirdPartySharingResponseData thirdPartySharingResponseData) {
         executor.submit(new Runnable() {
             @Override
             public void run() {
-                addGlobalCallbackParameterI(key, value);
+                launchThirdPartySharingResponseTasksI(thirdPartySharingResponseData);
             }
         });
+    }
+
+    @Override
+    public void processRemoteTriggers(ResponseData responseData) {
+        executor.submit(new Runnable() {
+            @Override
+            public void run() {
+                processRemoteTriggersI(responseData);
+            }
+        });
+    }
+
+    @Override
+    public void addGlobalCallbackParameter(final String key, final String value) {
+        executor.submit(() -> firstSessionDelayManager.preLaunchActionI(
+                "add global callback parameter",
+                activityHandler ->
+                        activityHandler.addGlobalCallbackParameterI(key, value)));
     }
 
     @Override
     public void addGlobalPartnerParameter(final String key, final String value) {
-        executor.submit(new Runnable() {
-            @Override
-            public void run() {
-                addGlobalPartnerParameterI(key, value);
-            }
-        });
+        executor.submit(() -> firstSessionDelayManager.preLaunchActionI(
+                "add global partner parameter",
+                activityHandler ->
+                        activityHandler.addGlobalPartnerParameterI(key, value)));
     }
 
     @Override
     public void removeGlobalCallbackParameter(final String key) {
-        executor.submit(new Runnable() {
-            @Override
-            public void run() {
-                removeGlobalCallbackParameterI(key);
-            }
-        });
+        executor.submit(() -> firstSessionDelayManager.preLaunchActionI(
+                "remove global callback parameter",
+                activityHandler ->
+                        activityHandler.removeGlobalCallbackParameterI(key)));
     }
 
     @Override
     public void removeGlobalPartnerParameter(final String key) {
-        executor.submit(new Runnable() {
-            @Override
-            public void run() {
-                removeGlobalPartnerParameterI(key);
-            }
-        });
+        executor.submit(() -> firstSessionDelayManager.preLaunchActionI(
+                "remove global partner parameter",
+                activityHandler ->
+                        activityHandler.removeGlobalPartnerParameterI(key)));
     }
 
     @Override
     public void removeGlobalCallbackParameters() {
-        executor.submit(new Runnable() {
-            @Override
-            public void run() {
-                removeGlobalCallbackParametersI();
-            }
-        });
+        executor.submit(() -> firstSessionDelayManager.preLaunchActionI(
+                "remove global callback parameters",
+                activityHandler ->
+                        activityHandler.removeGlobalCallbackParametersI()));
     }
 
     @Override
     public void removeGlobalPartnerParameters() {
-        executor.submit(new Runnable() {
-            @Override
-            public void run() {
-                removeGlobalPartnerParametersI();
-            }
-        });
+        executor.submit(() -> firstSessionDelayManager.preLaunchActionI(
+                "remove global partner parameters",
+                activityHandler ->
+                        activityHandler.removeGlobalPartnerParametersI()));
     }
 
     @Override
     public void setPushToken(final String token, final boolean preSaved) {
-        executor.submit(new Runnable() {
-            @Override
-            public void run() {
-                if (!preSaved) {
-                    SharedPreferencesManager.getDefaultInstance(getContext()).savePushToken(token);
-                }
+        executor.submit(() -> firstSessionDelayManager.apiActionI(
+                "set push token",
+                () -> {
+                    if (!preSaved) {
+                        SharedPreferencesManager.getDefaultInstance(getContext()).savePushToken(token);
+                    }
 
-                if (internalState.hasFirstSdkStartNotOcurred()) {
-                    // No install has been tracked so far.
-                    // Push token is saved, ready for the session package to pick it up.
-                    return;
-                } else {
-                    setPushTokenI(token);
+                    if (activityState == null) {
+                        // No install has been tracked so far.
+                        // Push token is saved, ready for the session package to pick it up.
+                        return;
+                    } else {
+                        setPushTokenI(token);
+                    }
                 }
-            }
-        });
+        ));
     }
 
     @Override
     public void gdprForgetMe() {
-        executor.submit(new Runnable() {
-            @Override
-            public void run() {
-                gdprForgetMeI();
-            }
-        });
+        executor.submit(() -> firstSessionDelayManager.apiActionI(
+                "GDPR forget device",
+                () -> gdprForgetMeI()));
     }
 
     @Override
     public void trackThirdPartySharing(final AdjustThirdPartySharing adjustThirdPartySharing) {
-        executor.submit(new Runnable() {
-            @Override
-            public void run() {
-                trackThirdPartySharingI(adjustThirdPartySharing);
-            }
-        });
+        executor.submit(() -> firstSessionDelayManager.preLaunchActionI(
+                "track third party sharing",
+                activityHandler ->
+                        activityHandler.tryTrackThirdPartySharingI(adjustThirdPartySharing)));
     }
 
     @Override
     public void trackMeasurementConsent(final boolean consentMeasurement) {
-        executor.submit(new Runnable() {
-            @Override
-            public void run() {
-                trackMeasurementConsentI(consentMeasurement);
-            }
-        });
+        executor.submit(() -> firstSessionDelayManager.preLaunchActionI(
+                "track measurement consent",
+                activityHandler ->
+                        activityHandler.tryTrackMeasurementConsentI(consentMeasurement)));
     }
 
     @Override
     public void trackAdRevenue(final AdjustAdRevenue adjustAdRevenue) {
-        executor.submit(new Runnable() {
-            @Override
-            public void run() {
-                trackAdRevenueI(adjustAdRevenue);
-            }
-        });
+        executor.submit(() -> firstSessionDelayManager.apiActionI(
+                "track ad revenue",
+                () -> trackAdRevenueI(adjustAdRevenue)));
     }
 
     @Override
     public void trackPlayStoreSubscription(final AdjustPlayStoreSubscription subscription) {
-        executor.submit(new Runnable() {
-            @Override
-            public void run() {
-                trackPlayStoreSubscriptionI(subscription);
-            }
-        });
+        executor.submit(() -> firstSessionDelayManager.apiActionI(
+                "track play store subscription",
+                () -> trackPlayStoreSubscriptionI(subscription)));
     }
 
     @Override
@@ -786,7 +942,29 @@ public class ActivityHandler
             if (activityState == null) {
                 logger.warn("SDK needs to be initialized before getting adid");
             }
-            cachedAdidReadCallbacks.add(callback);
+            synchronized (cachedAdidReadCallbacks) {
+                cachedAdidReadCallbacks.add(callback);
+            }
+        }
+    }
+
+    @Override
+    public void getAdidWithTimeout(long timeoutInMilliSec, OnAdidReadListener callback) {
+        if (activityState != null && activityState.adid != null) {
+            new Handler(adjustConfig.context.getMainLooper()).post(new Runnable() {
+                @Override
+                public void run() {
+                    callback.onAdidRead(activityState.adid);
+                }
+            });
+        } else {
+            if (activityState == null) {
+                logger.warn("SDK needs to be initialized before getting adid");
+            }
+
+            // adid not found in activity state
+            // queue timeout callback for later processing
+            queueGetAdidWithTimeout(timeoutInMilliSec, callback, cachedAdidReadTimeoutCallbacks, getContext());
         }
     }
 
@@ -800,28 +978,78 @@ public class ActivityHandler
                 }
             });
         }else {
-            cachedAttributionReadCallbacks.add(onAttributionReadListener);
+            synchronized (cachedAttributionReadCallbacks) {
+                cachedAttributionReadCallbacks.add(onAttributionReadListener);
+            }
         }
     }
 
     @Override
-    public void verifyPlayStorePurchase(final AdjustPlayStorePurchase purchase, final OnPurchaseVerificationFinishedListener callback) {
-        executor.submit(new Runnable() {
-            @Override
-            public void run() {
-                verifyPlayStorePurchaseI(purchase, callback);
-            }
-        });
+    public void getAttributionWithTimeout(long timeoutInMilliSec, OnAttributionReadListener onAttributionReadListener) {
+        if (attribution != null) {
+            new Handler(adjustConfig.context.getMainLooper()).post(new Runnable() {
+                @Override
+                public void run() {
+                    onAttributionReadListener.onAttributionRead(attribution);
+                }
+            });
+        } else {
+            // attribution not found
+            // queue timeout callback for later processing
+            queueGetAttributionWithTimeout(timeoutInMilliSec, onAttributionReadListener, cachedAttributionReadTimeoutCallbacks, getContext());
+        }
+    }
+
+    @Override
+    public void getThirdPartySharingSettingsWithTimeout(long timeoutInMilliSec, OnThirdPartySharingSettingsReadListener listener) {
+        if (thirdPartySharingResult != null) {
+            new Handler(adjustConfig.context.getMainLooper()).post(new Runnable() {
+                @Override
+                public void run() {
+                    listener.onThirdPartySharingSettingsRead(thirdPartySharingResult);
+                }
+            });
+        } else {
+            // third party sharing settings not found
+            // queue timeout callback for later processing
+            queueGetThirdPartySharingSettingsWithTimeout(timeoutInMilliSec, listener, cachedThirdPartySharingTimeoutCallbacks, getContext());
+        }
+    }
+
+    @Override
+    public void verifyPlayStorePurchase(final AdjustPlayStorePurchase purchase,
+                                        final OnPurchaseVerificationFinishedListener callback)
+    {
+        executor.submit(() -> firstSessionDelayManager.apiActionI(
+                "verify play store purchase",
+                () -> verifyPlayStorePurchaseI(purchase, callback)));
     }
 
     @Override
     public void verifyAndTrackPlayStorePurchase(AdjustEvent event, OnPurchaseVerificationFinishedListener callback) {
-        executor.submit(new Runnable() {
-            @Override
-            public void run() {
-                verifyAndTrackPlayStorePurchaseI(event, callback);
-            }
-        });
+        executor.submit(() -> firstSessionDelayManager.apiActionI(
+                "verify and track play store purchase",
+                () -> verifyAndTrackPlayStorePurchaseI(event, callback)));
+    }
+
+    @Override
+    public void endFirstSessionDelay() {
+        executor.submit(() -> firstSessionDelayManager.endFirstSessionDelayI());
+    }
+
+    @Override
+    public void setCoppaComplianceInDelay(final boolean isCoppaComplianceEnabled) {
+        executor.submit(() -> firstSessionDelayManager.setCoppaComplianceInDelayI(isCoppaComplianceEnabled));;
+    }
+
+    @Override
+    public void setPlayStoreKidsComplianceInDelay(final boolean isPlayStoreKidsComplianceEnabled) {
+        executor.submit(() -> firstSessionDelayManager.setPlayStoreKidsComplianceInDelayI(isPlayStoreKidsComplianceEnabled));;
+    }
+
+    @Override
+    public void setExternalDeviceIdInDelay(final String externalDeviceId) {
+        executor.submit(() -> firstSessionDelayManager.setExternalDeviceIdInDelayI(externalDeviceId));
     }
 
     @Override
@@ -829,17 +1057,137 @@ public class ActivityHandler
         return internalState;
     }
 
-    private void initI() {
+    public static void queueGetAdidWithTimeout(final long timeoutInMilliSec,
+                                               final OnAdidReadListener onAdidReadListener,
+                                               final ArrayList<AdjustTimeoutCallback> cachedAdidReadTimeoutCallbacks,
+                                               final Context context) {
+        AdjustTimeoutCallback timeoutCallback = new AdjustTimeoutCallback(onAdidReadListener);
+
+        // cache the callback before starting the timer
+        synchronized (cachedAdidReadTimeoutCallbacks) {
+            cachedAdidReadTimeoutCallbacks.add(timeoutCallback);
+        }
+
+        // set up timeout timer immediately
+        TimerOnce timerOnce = new TimerOnce(new Runnable() {
+            @Override
+            public void run() {
+                if (timeoutCallback.getOnAdidReadListener() != null) {
+                    // remove callback from array and call callback with null
+                    synchronized (cachedAdidReadTimeoutCallbacks) {
+                        cachedAdidReadTimeoutCallbacks.remove(timeoutCallback);
+                    }
+                    new Handler(context.getMainLooper()).post(new Runnable() {
+                        @Override
+                        public void run() {
+                            // if timer elapses, return null (only if callback still exists)
+                            OnAdidReadListener onAdidReadListener = timeoutCallback.getOnAdidReadListener();
+                            if (onAdidReadListener != null) {
+                                onAdidReadListener.onAdidRead(null);
+                            }
+
+                            // null callback to call it only once
+                            timeoutCallback.setOnAdidReadListener(null);
+                        }
+                    });
+                }
+            }
+        }, ADID_TIMEOUT_TIMER_NAME);
+
+        timeoutCallback.setTimer(timerOnce);
+        timerOnce.startIn(timeoutInMilliSec);
+    }
+
+    public static void queueGetAttributionWithTimeout(final long timeoutInMilliSec,
+                                                      final OnAttributionReadListener attributionReadListener,
+                                                      final ArrayList<AdjustTimeoutCallback> cachedAttributionReadTimeoutCallbacks,
+                                                      final Context context) {
+        AdjustTimeoutCallback timeoutCallback = new AdjustTimeoutCallback(attributionReadListener);
+
+        // cache the callback before starting the timer
+        synchronized (cachedAttributionReadTimeoutCallbacks) {
+            cachedAttributionReadTimeoutCallbacks.add(timeoutCallback);
+        }
+
+        // set up timeout timer immediately
+        TimerOnce timerOnce = new TimerOnce(new Runnable() {
+            @Override
+            public void run() {
+                if (timeoutCallback.getOnAttributionReadListener() != null) {
+                    // remove callback from array and call callback with null
+                    synchronized (cachedAttributionReadTimeoutCallbacks) {
+                        cachedAttributionReadTimeoutCallbacks.remove(timeoutCallback);
+                    }
+                    new Handler(context.getMainLooper()).post(new Runnable() {
+                        @Override
+                        public void run() {
+                            // if timer elapses, return null (only if callback still exists)
+                            OnAttributionReadListener onAttributionReadListener = timeoutCallback.getOnAttributionReadListener();
+                            if (onAttributionReadListener != null) {
+                                onAttributionReadListener.onAttributionRead(null);
+                            }
+
+                            // null callback to call it only once
+                            timeoutCallback.setOnAttributionReadListener(null);
+                        }
+                    });
+                }
+            }
+        }, ATTRIBUTION_TIMEOUT_TIMER_NAME);
+
+        timeoutCallback.setTimer(timerOnce);
+        timerOnce.startIn(timeoutInMilliSec);
+    }
+
+    public static void queueGetThirdPartySharingSettingsWithTimeout(final long timeoutInMilliSec,
+                                                                    final OnThirdPartySharingSettingsReadListener listener,
+                                                                    final ArrayList<AdjustTimeoutCallback> cachedThirdPartySharingSettingsReadTimeoutCallbacks,
+                                                                    final Context context) {
+        AdjustTimeoutCallback timeoutCallback = new AdjustTimeoutCallback(listener);
+
+        // cache the callback before starting the timer
+        synchronized (cachedThirdPartySharingSettingsReadTimeoutCallbacks) {
+            cachedThirdPartySharingSettingsReadTimeoutCallbacks.add(timeoutCallback);
+        }
+
+        // set up timeout timer immediately
+        TimerOnce timerOnce = new TimerOnce(new Runnable() {
+            @Override
+            public void run() {
+                if (timeoutCallback.getOnThirdPartySharingSettingsReadListener() != null) {
+                    // remove callback from array and call callback with null
+                    synchronized (cachedThirdPartySharingSettingsReadTimeoutCallbacks) {
+                        cachedThirdPartySharingSettingsReadTimeoutCallbacks.remove(timeoutCallback);
+                    }
+                    new Handler(context.getMainLooper()).post(new Runnable() {
+                        @Override
+                        public void run() {
+                            // if timer elapses, return null (only if callback still exists)
+                            OnThirdPartySharingSettingsReadListener readListener =
+                                    timeoutCallback.getOnThirdPartySharingSettingsReadListener();
+                            if (readListener != null) {
+                                readListener.onThirdPartySharingSettingsRead(null);
+                            }
+
+                            // null callback to call it only once
+                            timeoutCallback.setOnThirdPartySharingSettingsReadListener(null);
+                        }
+                    });
+                }
+            }
+        }, TPS_SETTINGS_TIMEOUT_TIMER_NAME);
+
+        timeoutCallback.setTimer(timerOnce);
+        timerOnce.startIn(timeoutInMilliSec);
+    }
+
+    void initI() {
         SESSION_INTERVAL = AdjustFactory.getSessionInterval();
         SUBSESSION_INTERVAL = AdjustFactory.getSubsessionInterval();
         // get timer values
         FOREGROUND_TIMER_INTERVAL = AdjustFactory.getTimerInterval();
         FOREGROUND_TIMER_START = AdjustFactory.getTimerStart();
         BACKGROUND_TIMER_INTERVAL = AdjustFactory.getTimerInterval();
-
-        // has to be read in the background
-        readAttributionI(adjustConfig.context);
-        readActivityStateI(adjustConfig.context);
 
         globalParameters = new GlobalParameters();
         readGlobalCallbackParametersI(adjustConfig.context);
@@ -858,7 +1206,7 @@ public class ActivityHandler
             });
         }
 
-        if (internalState.hasFirstSdkStartOcurred()) {
+        if (activityState != null) {
             internalState.enabled = activityState.enabled;
             internalState.firstLaunch = false;
         } else {
@@ -869,19 +1217,19 @@ public class ActivityHandler
 
         deviceInfo = new DeviceInfo(adjustConfig);
 
-        deviceInfo.reloadPlayIds(adjustConfig);
-        if (deviceInfo.playAdId == null) {
-            if (!Util.canReadPlayIds(adjustConfig)) {
-                logger.info("Cannot read Google Play Services Advertising ID with COPPA or play store kids app enabled");
+        deviceInfo.reloadGoogleAdId(adjustConfig);
+        if (deviceInfo.googleAdId == null) {
+            if (!Util.isGoogleAdIdReadingEnabled(adjustConfig)) {
+                logger.info("Cannot read Google Advertising ID with COPPA or play store kids app enabled or reading disabled");
             } else {
-                logger.warn("Unable to get Google Play Services Advertising ID at start time");
+                logger.warn("Unable to get Google Advertising ID at start time");
             }
 
             if (deviceInfo.androidId == null) {
-                if (! Util.canReadNonPlayIds(adjustConfig)) {
-                    logger.info("Cannot read non Play IDs with COPPA or play store kids app enabled");
+                if (! Util.isAndroidIdReadingEnabled(adjustConfig)) {
+                    logger.info("Cannot read Android ID with COPPA or play store kids app enabled or reading disabled");
                 } else {
-                    logger.error("Unable to get any Device IDs. Please check if Proguard is correctly set with Adjust SDK");
+                    logger.error("Unable to get Android Id. Please check if Proguard is correctly set with Adjust SDK");
                 }
             }
         } else {
@@ -895,7 +1243,7 @@ public class ActivityHandler
         // push token
         if (adjustConfig.pushToken != null) {
             logger.info("Push token: '%s'", adjustConfig.pushToken);
-            if (internalState.hasFirstSdkStartOcurred()) {
+            if (activityState != null) {
                 // since sdk has already started, try to send current push token
                 setPushToken(adjustConfig.pushToken, false);
             } else {
@@ -904,7 +1252,7 @@ public class ActivityHandler
             }
         } else {
             // since sdk has already started, check if there is a saved push from previous runs
-            if (internalState.hasFirstSdkStartOcurred()) {
+            if (activityState != null) {
                 String savedPushToken = SharedPreferencesManager.getDefaultInstance(getContext()).getPushToken();
                 if(savedPushToken!=null)
                     setPushToken(savedPushToken, true);
@@ -918,9 +1266,10 @@ public class ActivityHandler
 
         handleAdidCallbackI();
         handleAttributionCallbackI();
+        handleThirdPartySharingCallbackI();
 
         // GDPR
-        if (internalState.hasFirstSdkStartOcurred()) {
+        if (activityState != null) {
             SharedPreferencesManager sharedPreferencesManager = SharedPreferencesManager.getDefaultInstance(getContext());
             if (sharedPreferencesManager.getGdprForgetMe()) {
                 gdprForgetMe();
@@ -956,6 +1305,7 @@ public class ActivityHandler
                         adjustConfig.subscriptionPath,
                         adjustConfig.purchaseVerificationPath,
                         deviceInfo.clientSdk,
+                        CONNECTION_TIMEOUT,
                         adjustConfig.context);
         packageHandler = AdjustFactory.getPackageHandler(
                 this,
@@ -972,6 +1322,7 @@ public class ActivityHandler
                         adjustConfig.subscriptionPath,
                         adjustConfig.purchaseVerificationPath,
                         deviceInfo.clientSdk,
+                        CONNECTION_TIMEOUT,
                         adjustConfig.context);
 
         attributionHandler = AdjustFactory.getAttributionHandler(
@@ -988,6 +1339,7 @@ public class ActivityHandler
                         adjustConfig.subscriptionPath,
                         adjustConfig.purchaseVerificationPath,
                         deviceInfo.clientSdk,
+                        CONNECTION_TIMEOUT,
                         adjustConfig.context);
 
         sdkClickHandler = AdjustFactory.getSdkClickHandler(
@@ -1004,6 +1356,7 @@ public class ActivityHandler
                         adjustConfig.subscriptionPath,
                         adjustConfig.purchaseVerificationPath,
                         deviceInfo.clientSdk,
+                        CONNECTION_TIMEOUT_VERIFY,
                         adjustConfig.context);
 
         purchaseVerificationHandler = AdjustFactory.getPurchaseVerificationHandler(
@@ -1031,23 +1384,73 @@ public class ActivityHandler
     }
 
     private void handleAttributionCallbackI() {
-        cachedAttributionReadCallbacks.addAll(adjustConfig.cachedAttributionReadCallbacks);
-        adjustConfig.cachedAttributionReadCallbacks.clear();
+        synchronized (cachedAttributionReadCallbacks) {
+            cachedAttributionReadCallbacks.addAll(adjustConfig.cachedAttributionReadCallbacks);
+            adjustConfig.cachedAttributionReadCallbacks.clear();
+        }
 
-        if (! cachedAttributionReadCallbacks.isEmpty()
-                && attribution != null)
-        {
-            final ArrayList<OnAttributionReadListener> cachedAttributionReadCallbacksCopy =
-                    new ArrayList<>(cachedAttributionReadCallbacks);
+        synchronized (cachedAttributionReadTimeoutCallbacks) {
+            cachedAttributionReadTimeoutCallbacks.addAll(adjustConfig.cachedAttributionReadTimeoutCallbacks);
+            adjustConfig.cachedAttributionReadTimeoutCallbacks.clear();
+        }
+
+        if (attribution == null) {
+            return;
+        }
+
+        ArrayList<OnAttributionReadListener> cachedAttributionReadCallbacksCopy = null;
+        synchronized (cachedAttributionReadCallbacks) {
+            if (! cachedAttributionReadCallbacks.isEmpty()) {
+                cachedAttributionReadCallbacksCopy = new ArrayList<>(cachedAttributionReadCallbacks);
+                cachedAttributionReadCallbacks.clear();
+            }
+        }
+
+        // process regular attribution callbacks
+        if (cachedAttributionReadCallbacksCopy != null) {
             final AdjustAttribution attributionCopy = attribution;
-
-            cachedAttributionReadCallbacks.clear();
+            ArrayList<OnAttributionReadListener> finalCachedAttributionReadCallbacksCopy = cachedAttributionReadCallbacksCopy;
             new Handler(adjustConfig.context.getMainLooper()).post(new Runnable() {
                 @Override
                 public void run() {
-                    for (OnAttributionReadListener onAttributionReadListener : cachedAttributionReadCallbacksCopy) {
+                    for (OnAttributionReadListener onAttributionReadListener : finalCachedAttributionReadCallbacksCopy) {
                         if (onAttributionReadListener != null) {
                             onAttributionReadListener.onAttributionRead(attributionCopy);
+                        }
+                    }
+                }
+            });
+        }
+
+        ArrayList<AdjustTimeoutCallback> cachedAttributionReadTimeoutCallbacksCopy = null;
+        synchronized (cachedAttributionReadTimeoutCallbacks) {
+            if (! cachedAttributionReadTimeoutCallbacks.isEmpty()) {
+                cachedAttributionReadTimeoutCallbacksCopy = new ArrayList<>(cachedAttributionReadTimeoutCallbacks);
+                cachedAttributionReadTimeoutCallbacks.clear();
+            }
+        }
+
+        // process timeout attribution callbacks
+        if (cachedAttributionReadTimeoutCallbacksCopy != null) {
+            final AdjustAttribution attributionCopy = attribution;
+            ArrayList<AdjustTimeoutCallback> finalCachedAttributionReadTimeoutCallbacksCopy = cachedAttributionReadTimeoutCallbacksCopy;
+            new Handler(adjustConfig.context.getMainLooper()).post(new Runnable() {
+                @Override
+                public void run() {
+                    for (AdjustTimeoutCallback adjustTimeoutCallback : finalCachedAttributionReadTimeoutCallbacksCopy) {
+                        if (adjustTimeoutCallback != null) {
+                            // cancel any pending timeout
+                            TimerOnce timerOnce = adjustTimeoutCallback.getTimeoutTimer();
+                            if (timerOnce != null) {
+                                timerOnce.cancel();
+                            }
+                            OnAttributionReadListener onAttributionReadListener = adjustTimeoutCallback.getOnAttributionReadListener();
+                            if (onAttributionReadListener != null) {
+                                onAttributionReadListener.onAttributionRead(attributionCopy);
+                            }
+
+                            // null callback to call it only once
+                            adjustTimeoutCallback.setOnAttributionReadListener(null);
                         }
                     }
                 }
@@ -1056,24 +1459,120 @@ public class ActivityHandler
     }
 
     private void handleAdidCallbackI() {
-        cachedAdidReadCallbacks.addAll(adjustConfig.cachedAdidReadCallbacks);
-        adjustConfig.cachedAdidReadCallbacks.clear();
+        synchronized (cachedAdidReadCallbacks) {
+            cachedAdidReadCallbacks.addAll(adjustConfig.cachedAdidReadCallbacks);
+            adjustConfig.cachedAdidReadCallbacks.clear();
+        }
 
-        if (! cachedAdidReadCallbacks.isEmpty()
-          && activityState != null
-          && activityState.adid != null)
-        {
-            final ArrayList<OnAdidReadListener> cachedAdidReadCallbacksCopy =
-              new ArrayList<>(cachedAdidReadCallbacks);
+        synchronized (cachedAdidReadTimeoutCallbacks) {
+            cachedAdidReadTimeoutCallbacks.addAll(adjustConfig.cachedAdidReadTimeoutCallbacks);
+            adjustConfig.cachedAdidReadTimeoutCallbacks.clear();
+        }
+
+        if (activityState == null || activityState.adid == null) {
+            return;
+        }
+
+        ArrayList<OnAdidReadListener> cachedAdidReadCallbacksCopy = null;
+        synchronized (cachedAdidReadCallbacks) {
+            if (! cachedAdidReadCallbacks.isEmpty()) {
+                cachedAdidReadCallbacksCopy = new ArrayList<>(cachedAdidReadCallbacks);
+                cachedAdidReadCallbacks.clear();
+            }
+        }
+
+        // process regular adid callbacks
+        if (cachedAdidReadCallbacksCopy != null) {
             final String adidCopy = activityState.adid;
-
-            cachedAdidReadCallbacks.clear();
+            ArrayList<OnAdidReadListener> finalCachedAdidReadCallbacksCopy = cachedAdidReadCallbacksCopy;
             new Handler(adjustConfig.context.getMainLooper()).post(new Runnable() {
                 @Override
                 public void run() {
-                    for (OnAdidReadListener onAdidReadListener : cachedAdidReadCallbacksCopy) {
+                    for (OnAdidReadListener onAdidReadListener : finalCachedAdidReadCallbacksCopy) {
                         if (onAdidReadListener != null) {
                             onAdidReadListener.onAdidRead(adidCopy);
+                        }
+                    }
+                }
+            });
+        }
+
+
+        ArrayList<AdjustTimeoutCallback> cachedAdidReadTimeoutCallbacksCopy = null;
+        synchronized (cachedAdidReadTimeoutCallbacks) {
+            if (! cachedAdidReadTimeoutCallbacks.isEmpty()) {
+                cachedAdidReadTimeoutCallbacksCopy = new ArrayList<>(cachedAdidReadTimeoutCallbacks);
+                cachedAdidReadTimeoutCallbacks.clear();
+            }
+        }
+
+        // process timeout adid callbacks
+        if (cachedAdidReadTimeoutCallbacksCopy != null) {
+            final String adidCopy = activityState.adid;
+            ArrayList<AdjustTimeoutCallback> finalCachedAdidReadTimeoutCallbacksCopy = cachedAdidReadTimeoutCallbacksCopy;
+            new Handler(adjustConfig.context.getMainLooper()).post(new Runnable() {
+                @Override
+                public void run() {
+                    for (AdjustTimeoutCallback adjustTimeoutCallback : finalCachedAdidReadTimeoutCallbacksCopy) {
+                        if (adjustTimeoutCallback != null) {
+                            // cancel any pending timeout
+                            TimerOnce timerOnce = adjustTimeoutCallback.getTimeoutTimer();
+                            if (timerOnce != null) {
+                                timerOnce.cancel();
+                            }
+                            OnAdidReadListener onAdidReadListener = adjustTimeoutCallback.getOnAdidReadListener();
+                            if (onAdidReadListener != null) {
+                                onAdidReadListener.onAdidRead(adidCopy);
+                            }
+
+                            // null callback to call it only once
+                            adjustTimeoutCallback.setOnAdidReadListener(null);
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    private void handleThirdPartySharingCallbackI() {
+        synchronized (cachedThirdPartySharingTimeoutCallbacks) {
+            cachedThirdPartySharingTimeoutCallbacks.addAll(adjustConfig.cachedThirdPartySharingTimeoutCallbacks);
+            adjustConfig.cachedThirdPartySharingTimeoutCallbacks.clear();
+        }
+
+        if (thirdPartySharingResult == null) {
+            return;
+        }
+
+        ArrayList<AdjustTimeoutCallback> cachedThirdPartySharingTimeoutCallbacksCopy = null;
+        synchronized (cachedThirdPartySharingTimeoutCallbacks) {
+            if (! cachedThirdPartySharingTimeoutCallbacks.isEmpty()) {
+                cachedThirdPartySharingTimeoutCallbacksCopy = new ArrayList<>(cachedThirdPartySharingTimeoutCallbacks);
+                cachedThirdPartySharingTimeoutCallbacks.clear();
+            }
+        }
+
+        // process third party sharing callbacks
+        if (cachedThirdPartySharingTimeoutCallbacksCopy != null) {
+            final AdjustThirdPartySharingResult thirdPartySharingResultCopy = thirdPartySharingResult;
+            ArrayList<AdjustTimeoutCallback> finalCachedThirdPartySharingTimeoutCallbacksCopy = cachedThirdPartySharingTimeoutCallbacksCopy;
+            new Handler(adjustConfig.context.getMainLooper()).post(new Runnable() {
+                @Override
+                public void run() {
+                    for (AdjustTimeoutCallback adjustTimeoutCallback : finalCachedThirdPartySharingTimeoutCallbacksCopy) {
+                        if (adjustTimeoutCallback != null) {
+                            // cancel any pending timeout
+                            TimerOnce timerOnce = adjustTimeoutCallback.getTimeoutTimer();
+                            if (timerOnce != null) {
+                                timerOnce.cancel();
+                            }
+                            OnThirdPartySharingSettingsReadListener listener = adjustTimeoutCallback.getOnThirdPartySharingSettingsReadListener();
+                            if (listener != null) {
+                                listener.onThirdPartySharingSettingsRead(thirdPartySharingResultCopy);
+                            }
+
+                            // null callback to call it only once
+                            adjustTimeoutCallback.setOnThirdPartySharingSettingsReadListener(null);
                         }
                     }
                 }
@@ -1234,6 +1733,20 @@ public class ActivityHandler
             }
         }
 
+        // 9. try reading preinstall payload from content provider maps
+        if (PreinstallUtil.hasNotBeenRead(Constants.CONTENT_PROVIDER_SAMSUNG_MAPS, readStatus)) {
+            String payloadContentProviderMaps = PreinstallUtil.getPayloadFromContentProviderSamsungMaps(
+                    adjustConfig.context,
+                    deviceInfo.packageName,
+                    logger);
+
+            if (payloadContentProviderMaps != null && !payloadContentProviderMaps.isEmpty()) {
+                sdkClickHandler.sendPreinstallPayload(payloadContentProviderMaps, Constants.CONTENT_PROVIDER_SAMSUNG_MAPS);
+            } else {
+                readStatus = PreinstallUtil.markAsRead(Constants.CONTENT_PROVIDER_SAMSUNG_MAPS, readStatus);
+            }
+        }
+
         sharedPreferencesManager.setPreinstallPayloadReadStatus(readStatus);
 
         internalState.preinstallHasBeenRead = true;
@@ -1272,27 +1785,13 @@ public class ActivityHandler
 
     private void startI() {
         // check if it's the first sdk start
-        if (internalState.hasFirstSdkStartNotOcurred()) {
+        if (activityState == null) {
             AdjustSigner.onResume(adjustConfig.logger);
             startFirstSessionI();
             return;
         } else {
             // check if third party sharing request came, then send it first
-            for (AdjustThirdPartySharing adjustThirdPartySharing :
-                    adjustConfig.preLaunchActions.preLaunchAdjustThirdPartySharingArray)
-            {
-                trackThirdPartySharingI(adjustThirdPartySharing);
-            }
-
-            if (adjustConfig.preLaunchActions.lastMeasurementConsentTracked != null) {
-                trackMeasurementConsentI(
-                        adjustConfig.preLaunchActions.
-                                lastMeasurementConsentTracked.booleanValue());
-            }
-
-            adjustConfig.preLaunchActions.preLaunchAdjustThirdPartySharingArray =
-                    new ArrayList<>();
-            adjustConfig.preLaunchActions.lastMeasurementConsentTracked = null;
+            processPreLaunchArraysI();
         }
 
         // it shouldn't start if it was disabled after a first session
@@ -1315,7 +1814,7 @@ public class ActivityHandler
 
     private void startFirstSessionI() {
         activityState = new ActivityState();
-        internalState.firstSdkStart = true;
+        //internalState.firstSdkStart = true;
 
         activityState.setEventDeduplicationIdsMaxSize(adjustConfig.getEventDeduplicationIdsMaxSize());
 
@@ -1335,23 +1834,7 @@ public class ActivityHandler
             } else {
                 processCoppaComplianceI();
 
-                // check if third party sharing request came, then send it first
-                for (AdjustThirdPartySharing adjustThirdPartySharing :
-                        adjustConfig.preLaunchActions.preLaunchAdjustThirdPartySharingArray)
-                {
-                    trackThirdPartySharingI(adjustThirdPartySharing);
-                }
-
-                if (adjustConfig.preLaunchActions.lastMeasurementConsentTracked != null) {
-                    trackMeasurementConsentI(
-                            adjustConfig.preLaunchActions.
-                                    lastMeasurementConsentTracked.booleanValue());
-                }
-
-                adjustConfig.preLaunchActions.preLaunchAdjustThirdPartySharingArray =
-                        new ArrayList<>();
-                adjustConfig.preLaunchActions.lastMeasurementConsentTracked = null;
-
+                processPreLaunchArraysI();
 
                 activityState.sessionCount = 1; // this is the first session
                 transferSessionPackageI(now);
@@ -1415,6 +1898,8 @@ public class ActivityHandler
             readInstallReferrerSamsung();
             readInstallReferrerXiaomi();
             readInstallReferrerVivo();
+            readLicenseVerificationData();
+
 
             return;
         }
@@ -1429,6 +1914,23 @@ public class ActivityHandler
                 ReferrerDetails referrerDetails = Reflection.getMetaReferrer(getContext(), adjustConfig.fbAppId, logger);
                 if (referrerDetails != null) {
                     sendInstallReferrer(referrerDetails, REFERRER_API_META);
+                }
+            }
+        });
+    }
+
+    private void readLicenseVerificationData() {
+        executor.submit(new Runnable() {
+            @Override
+            public void run() {
+                if (SharedPreferencesManager
+                        .getDefaultInstance(getContext())
+                        .getLicenseVerificationTracked()){
+                    return;
+                }
+                LicenseData licenseData = Reflection.getLicenseRequiredData(getContext(), logger,deviceInfo.appInstallTime);
+                if (licenseData != null) {
+                    sendLicenseVerificationData(licenseData);
                 }
             }
         });
@@ -1531,6 +2033,7 @@ public class ActivityHandler
 
         SharedPreferencesManager sharedPreferencesManager = SharedPreferencesManager.getDefaultInstance(getContext());
         String cachedDeeplinkUrl = sharedPreferencesManager.getDeeplinkUrl();
+        String cachedDeeplinkReferrer = sharedPreferencesManager.getDeeplinkReferrer();
         long cachedDeeplinkClickTime = sharedPreferencesManager.getDeeplinkClickTime();
 
         if (cachedDeeplinkUrl == null) {
@@ -1540,7 +2043,11 @@ public class ActivityHandler
             return;
         }
 
-        processDeeplink(Uri.parse(cachedDeeplinkUrl), cachedDeeplinkClickTime);
+        AdjustDeeplink deeplink = new AdjustDeeplink(Uri.parse(cachedDeeplinkUrl));
+        if (cachedDeeplinkReferrer != null) {
+            deeplink.setReferrer(Uri.parse(cachedDeeplinkReferrer));
+        }
+        processDeeplink(deeplink, cachedDeeplinkClickTime);
 
         sharedPreferencesManager.removeDeeplink();
     }
@@ -1565,12 +2072,15 @@ public class ActivityHandler
 
         long now = System.currentTimeMillis();
 
+        int sequence = eventMetadata.incrementSequenceForEvent(event.eventToken);
+
         activityState.eventCount++;
         updateActivityStateI(now);
 
-        PackageBuilder eventBuilder = new PackageBuilder(adjustConfig, deviceInfo, activityState, globalParameters, now);
+        PackageBuilder eventBuilder = new PackageBuilder(
+          adjustConfig, deviceInfo, activityState, globalParameters, firstSessionDelayManager, now);
         eventBuilder.internalState = internalState;
-        ActivityPackage eventPackage = eventBuilder.buildEventPackage(event);
+        ActivityPackage eventPackage = eventBuilder.buildEventPackage(event, sequence);
         packageHandler.addPackage(eventPackage);
 
         packageHandler.sendFirstPackage();
@@ -1581,6 +2091,7 @@ public class ActivityHandler
         }
 
         writeActivityStateI();
+        writeEventMetadataI();
     }
 
     private void launchEventResponseTasksI(final EventResponseData eventResponseData) {
@@ -1692,6 +2203,9 @@ public class ActivityHandler
         // launch Session tracking listener if available
         launchSessionResponseListenerI(sessionResponseData, handler);
 
+        // if there is any, try to launch the deeplink
+        prepareDeeplinkI(sessionResponseData.deeplink, handler);
+
         // mark session response has proccessed
         internalState.sessionResponseProcessed = true;
     }
@@ -1740,6 +2254,9 @@ public class ActivityHandler
     }
 
     private void launchAttributionResponseTasksI(AttributionResponseData attributionResponseData) {
+        // process remote triggers from any response
+        processRemoteTriggersI(attributionResponseData);
+
         // try to update adid from response
         updateAdidI(attributionResponseData.adid);
 
@@ -1777,6 +2294,26 @@ public class ActivityHandler
         handler.post(runnable);
     }
 
+    private void launchThirdPartySharingSettingsChangedListenerI(Handler handler) {
+        if (adjustConfig.onThirdPartySharingSettingsChangedListener == null) {
+            return;
+        }
+        // add it to the handler queue
+        Runnable runnable = new Runnable() {
+            @Override
+            public void run() {
+                if (adjustConfig == null) {
+                    return;
+                }
+                if (adjustConfig.onThirdPartySharingSettingsChangedListener == null) {
+                    return;
+                }
+                adjustConfig.onThirdPartySharingSettingsChangedListener.onThirdPartySharingSettingsChanged(thirdPartySharingResult);
+            }
+        };
+        handler.post(runnable);
+    }
+
     private void launchPurchaseVerificationResponseTasksI(PurchaseVerificationResponseData purchaseVerificationResponseData) {
         // use the same handler to ensure that all tasks are executed sequentially
         Handler handler = new Handler(adjustConfig.context.getMainLooper());
@@ -1809,6 +2346,84 @@ public class ActivityHandler
           purchaseVerificationResponseData.activityPackage.event != null)
         {
             this.trackEventI(purchaseVerificationResponseData.activityPackage.event);
+        }
+    }
+
+    private void processRemoteTriggersI(ResponseData responseData) {
+        // process remote triggers independently from other response processing
+        if (responseData.jsonResponse == null) {
+            return;
+        }
+
+        JSONArray remoteTriggers = responseData.jsonResponse.optJSONArray("remote_triggers");
+
+        if (remoteTriggers == null) {
+            return;
+        }
+
+        if (remoteTriggers.length() == 0) {
+            return;
+        }
+
+        if (adjustConfig.onRemoteTriggerListener == null) {
+            return;
+        }
+
+        // process each remote trigger in order
+        for (int i = 0; i < remoteTriggers.length(); i++) {
+            JSONObject remoteTrigger = remoteTriggers.optJSONObject(i);
+            if (remoteTrigger == null) {
+                logger.warn("Invalid remote trigger item, skipping");
+                continue;
+            }
+
+            String label = remoteTrigger.optString("label");
+            if (label.isEmpty()) {
+                logger.warn("Remote trigger missing or invalid label, skipping");
+                continue;
+            }
+
+            JSONObject payload = remoteTrigger.optJSONObject("payload");
+            if (payload == null) {
+                logger.warn("Remote trigger missing or invalid payload, skipping");
+                continue;
+            }
+
+            final AdjustRemoteTrigger adjustRemoteTrigger = new AdjustRemoteTrigger(label, payload);
+            Handler handler = new Handler(adjustConfig.context.getMainLooper());
+            Runnable runnable = new Runnable() {
+                @Override
+                public void run() {
+                    if (adjustConfig.onRemoteTriggerListener != null) {
+                        adjustConfig.onRemoteTriggerListener.onRemoteTrigger(adjustRemoteTrigger);
+                    }
+                }
+            };
+            handler.post(runnable);
+        }
+    }
+
+    private void launchThirdPartySharingResponseTasksI(final ThirdPartySharingResponseData thirdPartySharingResponseData) {
+        if (thirdPartySharingResponseData.jsonResponse == null) {
+            return;
+        }
+
+        final JSONObject tpsSettingsJson = thirdPartySharingResponseData.jsonResponse.optJSONObject("third_party_sharing");
+
+        if (tpsSettingsJson == null) {
+            // nothing to update
+            return;
+        }
+
+        String tpsSettingsJsonString = tpsSettingsJson.toString();
+
+        boolean thirdPartySharingSettingsChanged =
+                updateThirdPartySharingSettingsI(new AdjustThirdPartySharingResult(tpsSettingsJsonString));
+
+        // if third party sharing settings changed, launch third party sharing settings changed delegate
+        if (thirdPartySharingSettingsChanged) {
+            Handler handler = new Handler(adjustConfig.context.getMainLooper());
+            launchThirdPartySharingSettingsChangedListenerI(handler);
         }
     }
 
@@ -1881,7 +2496,7 @@ public class ActivityHandler
         // save new enabled state in internal state
         internalState.enabled = enabled;
 
-        if (internalState.hasFirstSdkStartNotOcurred()) {
+        if (activityState == null) {
             updateStatusI(!enabled,
                     "Handlers will start as paused due to the SDK being disabled",
                     "Handlers will still start as paused",
@@ -1900,20 +2515,7 @@ public class ActivityHandler
             } else {
                 processCoppaComplianceI();
 
-                for (AdjustThirdPartySharing adjustThirdPartySharing :
-                        adjustConfig.preLaunchActions.preLaunchAdjustThirdPartySharingArray)
-                {
-                    trackThirdPartySharingI(adjustThirdPartySharing);
-                }
-                if (adjustConfig.preLaunchActions.lastMeasurementConsentTracked != null) {
-                    trackMeasurementConsentI(
-                            adjustConfig.preLaunchActions.
-                                    lastMeasurementConsentTracked.booleanValue());
-                }
-
-                adjustConfig.preLaunchActions.preLaunchAdjustThirdPartySharingArray =
-                        new ArrayList<>();
-                adjustConfig.preLaunchActions.lastMeasurementConsentTracked = null;
+                processPreLaunchArraysI();
             }
 
             // check if install was tracked
@@ -1931,6 +2533,19 @@ public class ActivityHandler
                 "Resuming handlers due to SDK being enabled");
     }
 
+    private void processPreLaunchArraysI() {
+        if (cachedAdjustThirdPartySharingArray != null && canTrackThirdPartySharingI()) {
+            for (AdjustThirdPartySharing adjustThirdPartySharing : cachedAdjustThirdPartySharingArray) {
+                trackThirdPartySharingI(adjustThirdPartySharing);
+            }
+        }
+        cachedAdjustThirdPartySharingArray = null;
+
+        if (cachedLastMeasurementConsentTrack != null && canTrackMeasurementConsentI()) {
+            trackMeasurementConsentI(cachedLastMeasurementConsentTrack.booleanValue());
+        }
+        cachedLastMeasurementConsentTrack = null;
+    }
 
     private void checkAfterNewStartI() {
         checkAfterNewStartI(SharedPreferencesManager.getDefaultInstance(getContext()));
@@ -1962,6 +2577,7 @@ public class ActivityHandler
         readInstallReferrerSamsung();
         readInstallReferrerXiaomi();
         readInstallReferrerVivo();
+        readLicenseVerificationData();
     }
 
     private void setOfflineModeI(boolean offline) {
@@ -1974,7 +2590,7 @@ public class ActivityHandler
 
         internalState.offline = offline;
 
-        if (internalState.hasFirstSdkStartNotOcurred()) {
+        if (activityState == null) {
             updateStatusI(offline,
                     "Handlers will start paused due to SDK being offline",
                     "Handlers will still start as paused",
@@ -2038,7 +2654,7 @@ public class ActivityHandler
         if (!isEnabledI()) {
             return;
         }
-        if (internalState.hasFirstSdkStartNotOcurred()) {
+        if (activityState == null) {
             return;
         }
 
@@ -2049,7 +2665,7 @@ public class ActivityHandler
         if (!isEnabledI()) {
             return;
         }
-        if (internalState.hasFirstSdkStartNotOcurred()) {
+        if (activityState == null) {
             return;
         }
 
@@ -2084,6 +2700,29 @@ public class ActivityHandler
                 adjustConfig,
                 deviceInfo,
                 globalParameters,
+                firstSessionDelayManager,
+                internalState);
+
+        sdkClickHandler.sendSdkClick(sdkClickPackage);
+    }
+
+    private void sendLicenseVerificationDataI(LicenseData licenseData) {
+        if (!isEnabledI()) {
+            return;
+        }
+
+        if (licenseData == null || !licenseData.isValid()) {
+            return;
+        }
+
+        // Create sdk click
+        ActivityPackage sdkClickPackage = PackageFactory.buildLicenseVerificationSdkClickPackage(
+                licenseData,
+                activityState,
+                adjustConfig,
+                deviceInfo,
+                globalParameters,
+                firstSessionDelayManager,
                 internalState);
 
         sdkClickHandler.sendSdkClick(sdkClickPackage);
@@ -2101,23 +2740,47 @@ public class ActivityHandler
         return referrerDetails.installReferrer.length() != 0;
     }
 
-    private void processDeeplinkI(Uri url, long clickTime) {
+
+    private void processDeeplinkI(AdjustDeeplink deeplink, long clickTime) {
         if (!isEnabledI()) {
             return;
         }
-
-        if (Util.isUrlFilteredOut(url)) {
-            logger.debug("Deeplink (" + url.toString() + ") processing skipped");
+        if (deeplink == null) {
             return;
         }
 
+        if (Util.isUrlFilteredOut(deeplink.getUrl())) {
+            if (deeplink.getUrl() != null) {
+                logger.debug("Deeplink (" + deeplink.getUrl().toString() + ") processing skipped");
+            }
+            return;
+        }
+
+        if (Util.isUrlWithTrackerQueryParam(deeplink.getUrl())) {
+            final String resolvedLink = deeplink.getUrl().toString();
+            Handler handler = new Handler(adjustConfig.context.getMainLooper());
+            OnDeeplinkResolvedListener onDeeplinkResolvedListener = cachedDeeplinkResolutionCallback;
+            cachedDeeplinkResolutionCallback = null;
+            if (onDeeplinkResolvedListener != null) {
+                Runnable runnable = new Runnable() {
+                    @Override
+                    public void run() {
+                        onDeeplinkResolvedListener.onDeeplinkResolved(resolvedLink);
+                    }
+                };
+                handler.post(runnable);
+            }
+        }
+
         ActivityPackage sdkClickPackage = PackageFactory.buildDeeplinkSdkClickPackage(
-                url,
+                deeplink.getUrl(),
+                deeplink.getReferrer(),
                 clickTime,
                 activityState,
                 adjustConfig,
                 deviceInfo,
                 globalParameters,
+                firstSessionDelayManager,
                 internalState);
 
         if (sdkClickPackage == null) {
@@ -2189,6 +2852,10 @@ public class ActivityHandler
         return context.deleteFile(ATTRIBUTION_FILENAME);
     }
 
+    public static boolean deleteEventMetadata(Context context) {
+        return context.deleteFile(EVENT_METADATA_FILENAME);
+    }
+
     public static boolean deleteGlobalCallbackParameters(Context context) {
         return context.deleteFile(GLOBAL_CALLBACK_PARAMETERS_FILENAME);
     }
@@ -2198,8 +2865,8 @@ public class ActivityHandler
     }
 
     private void transferSessionPackageI(long now) {
-        PackageBuilder builder = new PackageBuilder(adjustConfig, deviceInfo, activityState,
-                globalParameters, now);
+        PackageBuilder builder = new PackageBuilder(
+          adjustConfig, deviceInfo, activityState, globalParameters, firstSessionDelayManager, now);
         builder.internalState = internalState;
         ActivityPackage sessionPackage = builder.buildSessionPackage();
         packageHandler.addPackage(sessionPackage);
@@ -2388,7 +3055,8 @@ public class ActivityHandler
         writeActivityStateI();
 
         long now = System.currentTimeMillis();
-        PackageBuilder infoPackageBuilder = new PackageBuilder(adjustConfig, deviceInfo, activityState, globalParameters, now);
+        PackageBuilder infoPackageBuilder = new PackageBuilder(
+          adjustConfig, deviceInfo, activityState, globalParameters, firstSessionDelayManager, now);
         infoPackageBuilder.internalState = internalState;
 
         ActivityPackage infoPackage = infoPackageBuilder.buildInfoPackage(Constants.PUSH);
@@ -2409,7 +3077,8 @@ public class ActivityHandler
         writeActivityStateI();
 
         long now = System.currentTimeMillis();
-        PackageBuilder gdprPackageBuilder = new PackageBuilder(adjustConfig, deviceInfo, activityState, globalParameters, now);
+        PackageBuilder gdprPackageBuilder = new PackageBuilder(
+          adjustConfig, deviceInfo, activityState, globalParameters, firstSessionDelayManager, now);
         gdprPackageBuilder.internalState = internalState;
 
         ActivityPackage gdprPackage = gdprPackageBuilder.buildGdprPackage();
@@ -2421,21 +3090,35 @@ public class ActivityHandler
         packageHandler.sendFirstPackage();
     }
 
-    private void trackThirdPartySharingI(final AdjustThirdPartySharing adjustThirdPartySharing) {
-        if (!checkActivityStateI(activityState)) {
-            adjustConfig.preLaunchActions.preLaunchAdjustThirdPartySharingArray.add(
-                    adjustThirdPartySharing);
+    public void tryTrackThirdPartySharingI(final AdjustThirdPartySharing adjustThirdPartySharing) {
+        if (canTrackThirdPartySharingI()) {
+            trackThirdPartySharingI(adjustThirdPartySharing);
             return;
         }
-        if (!isEnabledI()) { return; }
-        if (activityState.isGdprForgotten) { return; }
+
+        if (cachedAdjustThirdPartySharingArray == null) {
+            cachedAdjustThirdPartySharingArray = new ArrayList<>();
+        }
+
+        cachedAdjustThirdPartySharingArray.add(adjustThirdPartySharing);
+    }
+
+    private boolean canTrackThirdPartySharingI() {
+        if (!checkActivityStateI(activityState)) {return false;}
+        if (!isEnabledI()) { return false; }
+        if (activityState.isGdprForgotten) { return false; }
         if (adjustConfig.coppaComplianceEnabled) {
             logger.warn("Calling third party sharing API not allowed when COPPA enabled");
-            return;
+            return false;
         }
+
+        return true;
+    }
+
+    private void trackThirdPartySharingI(final AdjustThirdPartySharing adjustThirdPartySharing) {
         long now = System.currentTimeMillis();
         PackageBuilder packageBuilder = new PackageBuilder(
-                adjustConfig, deviceInfo, activityState, globalParameters, now);
+                adjustConfig, deviceInfo, activityState, globalParameters, firstSessionDelayManager, now);
         packageBuilder.internalState = internalState;
 
         ActivityPackage activityPackage =
@@ -2445,17 +3128,27 @@ public class ActivityHandler
         packageHandler.sendFirstPackage();
     }
 
-    private void trackMeasurementConsentI(final boolean consentMeasurement) {
-        if (!checkActivityStateI(activityState)) {
-            adjustConfig.preLaunchActions.lastMeasurementConsentTracked = consentMeasurement;
+    public void tryTrackMeasurementConsentI(final boolean consentMeasurement) {
+        if (canTrackMeasurementConsentI()) {
+            trackMeasurementConsentI(consentMeasurement);
             return;
         }
-        if (!isEnabledI()) { return; }
-        if (activityState.isGdprForgotten) { return; }
 
+        cachedLastMeasurementConsentTrack = consentMeasurement;
+    }
+
+    private boolean canTrackMeasurementConsentI() {
+        if (!checkActivityStateI(activityState)) { return false; }
+        if (!isEnabledI()) { return false; }
+        if (activityState.isGdprForgotten) { return false; }
+
+        return true;
+    }
+
+    private void trackMeasurementConsentI(final boolean consentMeasurement) {
         long now = System.currentTimeMillis();
         PackageBuilder packageBuilder = new PackageBuilder(
-                adjustConfig, deviceInfo, activityState, globalParameters, now);
+                adjustConfig, deviceInfo, activityState, globalParameters, firstSessionDelayManager, now);
         packageBuilder.internalState = internalState;
 
         ActivityPackage activityPackage =
@@ -2473,7 +3166,8 @@ public class ActivityHandler
 
         long now = System.currentTimeMillis();
 
-        PackageBuilder packageBuilder = new PackageBuilder(adjustConfig, deviceInfo, activityState, globalParameters, now);
+        PackageBuilder packageBuilder = new PackageBuilder(
+          adjustConfig, deviceInfo, activityState, globalParameters, firstSessionDelayManager, now);
         packageBuilder.internalState = internalState;
 
         ActivityPackage adRevenuePackage = packageBuilder.buildAdRevenuePackage(adjustAdRevenue);
@@ -2488,7 +3182,8 @@ public class ActivityHandler
 
         long now = System.currentTimeMillis();
 
-        PackageBuilder packageBuilder = new PackageBuilder(adjustConfig, deviceInfo, activityState, globalParameters, now);
+        PackageBuilder packageBuilder = new PackageBuilder(
+          adjustConfig, deviceInfo, activityState, globalParameters, firstSessionDelayManager, now);
         packageBuilder.internalState = internalState;
 
         ActivityPackage subscriptionPackage = packageBuilder.buildSubscriptionPackage(subscription);
@@ -2551,7 +3246,8 @@ public class ActivityHandler
         }
 
         long now = System.currentTimeMillis();
-        PackageBuilder packageBuilder = new PackageBuilder(adjustConfig, deviceInfo, activityState, globalParameters, now);
+        PackageBuilder packageBuilder = new PackageBuilder(
+          adjustConfig, deviceInfo, activityState, globalParameters, firstSessionDelayManager, now);
         packageBuilder.internalState = internalState;
 
         ActivityPackage verificationPackage = packageBuilder.buildVerificationPackage(purchase, callback);
@@ -2623,7 +3319,8 @@ public class ActivityHandler
         }
 
         long now = System.currentTimeMillis();
-        PackageBuilder packageBuilder = new PackageBuilder(adjustConfig, deviceInfo, activityState, globalParameters, now);
+        PackageBuilder packageBuilder = new PackageBuilder(
+          adjustConfig, deviceInfo, activityState, globalParameters, firstSessionDelayManager, now);
         ActivityPackage verificationPackage = packageBuilder.buildVerificationPackage(event, callback);
         if (verificationPackage == null) {
             logger.warn("Purchase verification aborted because verification package is null");
@@ -2654,9 +3351,6 @@ public class ActivityHandler
             logger.error("Failed to read %s file (%s)", ACTIVITY_STATE_NAME, e.getMessage());
             activityState = null;
         }
-        if (activityState != null) {
-            internalState.firstSdkStart = true;
-        }
     }
 
     private void readAttributionI(Context context) {
@@ -2666,6 +3360,22 @@ public class ActivityHandler
             logger.error("Failed to read %s file (%s)", ATTRIBUTION_NAME, e.getMessage());
             attribution = null;
         }
+    }
+
+    private void readEventMetadataI(Context context) {
+        try {
+            eventMetadata = Util.readObject(context, EVENT_METADATA_FILENAME, EVENT_METADATA_NAME, EventMetadata.class);
+        } catch (Exception e) {
+            logger.error("Failed to read %s file (%s)", EVENT_METADATA_NAME, e.getMessage());
+        }
+
+        if (eventMetadata == null) {
+            eventMetadata = new EventMetadata();
+        }
+    }
+
+    private void readThirdPartySharingResultI(final Context context) {
+        thirdPartySharingResult = SharedPreferencesManager.getDefaultInstance(context).getThirdPartySharingResult();
     }
 
     @SuppressWarnings("unchecked")
@@ -2748,12 +3458,31 @@ public class ActivityHandler
         }
     }
 
+
     private void teardownAllGlobalParametersS() {
         synchronized (GlobalParameters.class) {
             if (globalParameters == null) {
                 return;
             }
             globalParameters = null;
+        }
+    }
+
+    private void writeEventMetadataI() {
+        synchronized (EventMetadata.class) {
+            if (eventMetadata == null) {
+                return;
+            }
+            Util.writeObject(eventMetadata, adjustConfig.context, EVENT_METADATA_FILENAME, EVENT_METADATA_NAME);
+        }
+    }
+
+    private void teardownEventMetadataS() {
+        synchronized (EventMetadata.class) {
+            if (eventMetadata == null) {
+                return;
+            }
+            eventMetadata = null;
         }
     }
 
@@ -2802,7 +3531,7 @@ public class ActivityHandler
     }
 
     private boolean checkActivityStateI(ActivityState activityState) {
-        if (internalState.hasFirstSdkStartNotOcurred()) {
+        if (activityState == null) {
             logger.error("Sdk did not yet start");
             return false;
         }
@@ -2961,7 +3690,7 @@ public class ActivityHandler
 
         long now = System.currentTimeMillis();
         PackageBuilder packageBuilder = new PackageBuilder(
-                adjustConfig, deviceInfo, activityState, globalParameters, now);
+                adjustConfig, deviceInfo, activityState, globalParameters, firstSessionDelayManager, now);
 
         ActivityPackage activityPackage =
                 packageBuilder.buildThirdPartySharingPackage(adjustThirdPartySharing);

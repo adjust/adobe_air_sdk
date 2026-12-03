@@ -29,6 +29,7 @@ import java.io.Closeable;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
+import java.io.InvalidClassException;
 import java.io.NotSerializableException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
@@ -63,7 +64,7 @@ public class Util {
     public static final SimpleDateFormat dateFormatter = new SimpleDateFormat(DATE_FORMAT, Locale.US);
 
     // https://www.cs.umd.edu/~pugh/java/memoryModel/DoubleCheckedLocking.html
-    private static volatile SingleThreadFutureScheduler playAdIdScheduler = null;
+    private static volatile SingleThreadFutureScheduler googleAdIdScheduler = null;
 
     private static ILogger getLogger() {
         return AdjustFactory.getLogger();
@@ -93,7 +94,7 @@ public class Util {
     }
 
     public static Object getAdvertisingInfoObject(final Context context, long timeoutMilli) {
-        return runSyncInPlayAdIdSchedulerWithTimeout(context, new Callable<Object>() {
+        return runSyncInGoogleAdIdSchedulerWithTimeout(context, new Callable<Object>() {
             @Override
             public Object call() {
                 try {
@@ -105,46 +106,46 @@ public class Util {
         }, timeoutMilli);
     }
 
-    public static String getPlayAdId(final Context context,
-                                     final Object advertisingInfoObject,
-                                     long timeoutMilli)
+    public static String getGoogleAdId(final Context context,
+                                       final Object advertisingInfoObject,
+                                       long timeoutMilli)
     {
-        return runSyncInPlayAdIdSchedulerWithTimeout(context, new Callable<String>() {
+        return runSyncInGoogleAdIdSchedulerWithTimeout(context, new Callable<String>() {
             @Override
             public String call() {
-                return Reflection.getPlayAdId(context, advertisingInfoObject);
+                return Reflection.getGoogleAdId(context, advertisingInfoObject);
             }
         }, timeoutMilli);
     }
 
-    public static Boolean isPlayTrackingEnabled(final Context context,
-                                               final Object advertisingInfoObject,
-                                               long timeoutMilli)
+    public static Boolean isGoogleAdIdTrackingEnabled(final Context context,
+                                                      final Object advertisingInfoObject,
+                                                      long timeoutMilli)
     {
-        return runSyncInPlayAdIdSchedulerWithTimeout(context, new Callable<Boolean>() {
+        return runSyncInGoogleAdIdSchedulerWithTimeout(context, new Callable<Boolean>() {
             @Override
             public Boolean call() {
-                return Reflection.isPlayTrackingEnabled(context, advertisingInfoObject);
+                return Reflection.isGoogleAdIdTrackingEnabled(context, advertisingInfoObject);
             }
         }, timeoutMilli);
     }
 
-    private static <R> R runSyncInPlayAdIdSchedulerWithTimeout(final Context context,
-                                                               Callable<R> callable,
-                                                               long timeoutMilli)
+    private static <R> R runSyncInGoogleAdIdSchedulerWithTimeout(final Context context,
+                                                                 Callable<R> callable,
+                                                                 long timeoutMilli)
     {
-        if (playAdIdScheduler == null) {
+        if (googleAdIdScheduler == null) {
             synchronized (Util.class) {
-                if (playAdIdScheduler == null) {
-                    playAdIdScheduler = new SingleThreadFutureScheduler("PlayAdIdLibrary", true);
+                if (googleAdIdScheduler == null) {
+                    googleAdIdScheduler = new SingleThreadFutureScheduler("PlayAdIdLibrary", true);
                 }
             }
         }
 
-        ScheduledFuture<R> playAdIdFuture = playAdIdScheduler.scheduleFutureWithReturn(callable, 0);
+        ScheduledFuture<R> googleAdIdFuture = googleAdIdScheduler.scheduleFutureWithReturn(callable, 0);
 
         try {
-            return playAdIdFuture.get(timeoutMilli, TimeUnit.MILLISECONDS);
+            return googleAdIdFuture.get(timeoutMilli, TimeUnit.MILLISECONDS);
         } catch (ExecutionException e) {
         } catch (InterruptedException e) {
         } catch (TimeoutException e) {
@@ -171,9 +172,9 @@ public class Util {
             }
 
             @Override
-            protected void onPostExecute(String playAdiId) {
+            protected void onPostExecute(String googleAdiId) {
                 if (onGoogleAdIdReadListener != null) {
-                    onGoogleAdIdReadListener.onGoogleAdIdRead(playAdiId);
+                    onGoogleAdIdReadListener.onGoogleAdIdRead(googleAdiId);
                 }
             }
         }.execute(context);
@@ -195,7 +196,7 @@ public class Util {
                     context, Constants.ONE_SECOND * 11);
 
             if (advertisingInfoObject != null) {
-                googleAdId = Util.getPlayAdId(context, advertisingInfoObject, Constants.ONE_SECOND);
+                googleAdId = Util.getGoogleAdId(context, advertisingInfoObject, Constants.ONE_SECOND);
             }
         }
 
@@ -216,7 +217,7 @@ public class Util {
             BufferedInputStream bufferedStream = new BufferedInputStream(inputStream);
             closable = bufferedStream;
 
-            ObjectInputStream objectStream = new ObjectInputStream(bufferedStream);
+            ObjectInputStream objectStream = new ObjectInputFilterStream(bufferedStream);
             closable = objectStream;
 
             try {
@@ -224,6 +225,8 @@ public class Util {
                 getLogger().debug("Read %s: %s", objectName, object);
             } catch (ClassNotFoundException e) {
                 getLogger().error("Failed to find %s class (%s)", objectName, e.getMessage());
+            } catch (InvalidClassException e) {
+                getLogger().error("Failed to validate %s class (%s)", objectName, e.getMessage());
             } catch (ClassCastException e) {
                 getLogger().error("Failed to cast %s object (%s)", objectName, e.getMessage());
             } catch (Exception e) {
@@ -623,6 +626,23 @@ public class Util {
         return false;
     }
 
+    public static boolean isUrlWithTrackerQueryParam(Uri url) {
+        try {
+            String trackerParam = url.getQueryParameter("adj_t");
+            if (trackerParam != null) {
+                return true;
+            }
+
+            trackerParam = url.getQueryParameter("adjust_t");
+            if (trackerParam != null) {
+                return true;
+            }
+        } catch (Exception e) {
+        }
+
+        return false;
+    }
+
     public static String getSdkVersion() {
         return Constants.CLIENT_SDK;
     }
@@ -660,12 +680,52 @@ public class Util {
         return false;
     }
 
-    public static boolean canReadPlayIds(final AdjustConfig adjustConfig) {
-        return !adjustConfig.coppaComplianceEnabled && !adjustConfig.playStoreKidsComplianceEnabled;
+    public static boolean isGoogleAdIdReadingEnabled(final AdjustConfig adjustConfig) {
+        if (adjustConfig.coppaComplianceEnabled || adjustConfig.playStoreKidsComplianceEnabled) {
+            return false;
+        }
+
+        return adjustConfig.isGoogleAdIdReadingEnabled;
     }
 
-    public static boolean canReadNonPlayIds(final AdjustConfig adjustConfig) {
-        return !adjustConfig.coppaComplianceEnabled && !adjustConfig.playStoreKidsComplianceEnabled;
+    public static boolean isAndroidIdReadingEnabled(final AdjustConfig adjustConfig) {
+        if (adjustConfig.coppaComplianceEnabled || adjustConfig.playStoreKidsComplianceEnabled) {
+            return false;
+        }
+
+        return adjustConfig.isAndroidIdReadingEnabled;
+    }
+
+    public static boolean isAppSetIdReadingEnabled(final AdjustConfig adjustConfig) {
+        if (adjustConfig.coppaComplianceEnabled || adjustConfig.playStoreKidsComplianceEnabled) {
+            return false;
+        }
+
+        return adjustConfig.isAppSetIdReadingEnabled;
+    }
+
+    public static boolean isFbIdReadingEnabled(final AdjustConfig adjustConfig) {
+        if (adjustConfig.coppaComplianceEnabled || adjustConfig.playStoreKidsComplianceEnabled) {
+            return false;
+        }
+
+        return adjustConfig.isFbIdReadingEnabled;
+    }
+
+    public static boolean isFireAdIdReadingEnabled(final AdjustConfig adjustConfig) {
+        if (adjustConfig.coppaComplianceEnabled || adjustConfig.playStoreKidsComplianceEnabled) {
+            return false;
+        }
+
+        return adjustConfig.isFireAdIdReadingEnabled;
+    }
+
+    public static boolean isDeviceIdsFromPluginsReadingEnabled(final AdjustConfig adjustConfig) {
+        if (adjustConfig.coppaComplianceEnabled || adjustConfig.playStoreKidsComplianceEnabled) {
+            return false;
+        }
+
+        return adjustConfig.isDeviceIdsFromPluginsReadingEnabled;
     }
 
     public static boolean isGooglePlayGamesForPC(final Context context) {
@@ -751,6 +811,8 @@ public class Util {
 
         AdjustAttribution attribution = new AdjustAttribution();
 
+        attribution.jsonResponse = jsonObject.toString();
+
         if ("unity".equals(sdkPlatform)) {
             // Unity platform.
             attribution.trackerToken = jsonObject.optString("tracker_token", "");
@@ -780,5 +842,26 @@ public class Util {
         }
 
         return attribution;
+    }
+
+    public static String getAdidFromActivityStateFile(final Context context) {
+        ActivityState activityState = Util.readObject(
+                context,
+                Constants.ACTIVITY_STATE_FILENAME,
+                "Activity state",
+                ActivityState.class);
+        if (activityState == null) {
+            return null;
+        } else {
+            return activityState.adid;
+        }
+    }
+
+    public static AdjustAttribution getAttributionFromAttributionFile(final Context context) {
+        return Util.readObject(
+                context,
+                Constants.ATTRIBUTION_FILENAME,
+                "Attribution",
+                AdjustAttribution.class);
     }
 }

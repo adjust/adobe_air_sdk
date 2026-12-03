@@ -25,7 +25,8 @@ public class PackageFactory {
                                                               final AdjustConfig adjustConfig,
                                                               final DeviceInfo deviceInfo,
                                                               final GlobalParameters globalParameters,
-                                                             final ActivityHandler.InternalState internalState) {
+                                                              final FirstSessionDelayManager firstSessionDelayManager,
+                                                              final ActivityHandler.InternalState internalState) {
         if (rawReferrer == null || rawReferrer.length() == 0) {
             return null;
         }
@@ -58,6 +59,7 @@ public class PackageFactory {
                 adjustConfig,
                 deviceInfo,
                 globalParameters,
+                firstSessionDelayManager,
                 internalState);
 
         if (clickPackageBuilder == null) {
@@ -74,11 +76,13 @@ public class PackageFactory {
     }
 
     public static ActivityPackage buildDeeplinkSdkClickPackage(final Uri url,
+                                                               final Uri referrer,
                                                                final long clickTime,
                                                                final ActivityState activityState,
                                                                final AdjustConfig adjustConfig,
                                                                final DeviceInfo deviceInfo,
                                                                final GlobalParameters globalParameters,
+                                                               final FirstSessionDelayManager firstSessionDelayManager,
                                                                final ActivityHandler.InternalState internalState) {
         if (url == null) {
             return null;
@@ -118,6 +122,7 @@ public class PackageFactory {
                 adjustConfig,
                 deviceInfo,
                 globalParameters,
+                firstSessionDelayManager,
                 internalState);
 
         if (clickPackageBuilder == null) {
@@ -126,6 +131,10 @@ public class PackageFactory {
 
         clickPackageBuilder.deeplink = url.toString();
         clickPackageBuilder.clickTimeInMilliseconds = clickTime;
+
+        if (referrer != null) {
+            clickPackageBuilder.referrer = referrer.toString();
+        }
 
         ActivityPackage clickPackage = clickPackageBuilder.buildClickPackage(Constants.DEEPLINK);
 
@@ -138,6 +147,7 @@ public class PackageFactory {
                                                                       final AdjustConfig adjustConfig,
                                                                       final DeviceInfo deviceInfo,
                                                                       final GlobalParameters globalParameters,
+                                                                      final FirstSessionDelayManager firstSessionDelayManager,
                                                                       final ActivityHandler.InternalState internalState) {
         long now = System.currentTimeMillis();
 
@@ -146,6 +156,7 @@ public class PackageFactory {
                 deviceInfo,
                 activityState,
                 globalParameters,
+                firstSessionDelayManager,
                 now);
         clickPackageBuilder.internalState = internalState;
 
@@ -164,12 +175,38 @@ public class PackageFactory {
         return clickPackage;
     }
 
+    public static ActivityPackage buildLicenseVerificationSdkClickPackage(final LicenseData licenseData,
+                                                                          final ActivityState activityState,
+                                                                          final AdjustConfig adjustConfig,
+                                                                          final DeviceInfo deviceInfo,
+                                                                          final GlobalParameters globalParameters,
+                                                                          final FirstSessionDelayManager firstSessionDelayManager,
+                                                                          final ActivityHandler.InternalState internalState) {
+        long now = System.currentTimeMillis();
+
+        PackageBuilder clickPackageBuilder = new PackageBuilder(
+                adjustConfig,
+                deviceInfo,
+                activityState,
+                globalParameters,
+                firstSessionDelayManager,
+                now);
+        clickPackageBuilder.internalState = internalState;
+
+        clickPackageBuilder.licenseData = licenseData;
+
+        ActivityPackage clickPackage = clickPackageBuilder.buildClickPackage(Constants.LICENSE_VERIFICATION);
+
+        return clickPackage;
+    }
+
     public static ActivityPackage buildPreinstallSdkClickPackage(final String preinstallPayload,
                                                                  final String preinstallLocation,
                                                                  final ActivityState activityState,
                                                                  final AdjustConfig adjustConfig,
                                                                  final DeviceInfo deviceInfo,
-                                                                 final GlobalParameters globalParameters) {
+                                                                 final GlobalParameters globalParameters,
+                                                                 final FirstSessionDelayManager firstSessionDelayManager) {
         if (preinstallPayload == null || preinstallPayload.length() == 0) {
             return null;
         }
@@ -181,6 +218,7 @@ public class PackageFactory {
                 deviceInfo,
                 activityState,
                 globalParameters,
+                firstSessionDelayManager,
                 now);
 
         clickPackageBuilder.preinstallPayload = preinstallPayload;
@@ -197,6 +235,7 @@ public class PackageFactory {
             final AdjustConfig adjustConfig,
             final DeviceInfo deviceInfo,
             final GlobalParameters globalParameters,
+            final FirstSessionDelayManager firstSessionDelayManager,
             final ActivityHandler.InternalState internalState) {
         if (queryList == null) {
             return null;
@@ -228,6 +267,7 @@ public class PackageFactory {
                 deviceInfo,
                 activityState,
                 globalParameters,
+                firstSessionDelayManager,
                 now);
 
         builder.internalState = internalState;

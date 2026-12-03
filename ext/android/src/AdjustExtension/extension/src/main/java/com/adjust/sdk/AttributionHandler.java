@@ -187,6 +187,7 @@ public class AttributionHandler implements IAttributionHandler,
                                        SessionResponseData sessionResponseData)
     {
         checkAttributionI(activityHandler, sessionResponseData);
+        checkDeeplinkInSessionResponseI(sessionResponseData);
         activityHandler.launchSessionResponseTasks(sessionResponseData);
     }
 
@@ -201,11 +202,11 @@ public class AttributionHandler implements IAttributionHandler,
                                            AttributionResponseData attributionResponseData)
     {
         checkAttributionI(activityHandler, attributionResponseData);
-        checkDeeplinkI(attributionResponseData);
+        checkDeeplinkInAttributionResponseI(attributionResponseData);
         activityHandler.launchAttributionResponseTasks(attributionResponseData);
     }
 
-    private void checkDeeplinkI(AttributionResponseData attributionResponseData) {
+    private void checkDeeplinkInAttributionResponseI(AttributionResponseData attributionResponseData) {
         if (attributionResponseData.jsonResponse == null) {
             return;
         }
@@ -221,6 +222,18 @@ public class AttributionHandler implements IAttributionHandler,
         attributionResponseData.deeplink = Uri.parse(deeplinkString);
     }
 
+    private void checkDeeplinkInSessionResponseI(SessionResponseData sessionResponseData) {
+        if (sessionResponseData.jsonResponse == null) {
+            return;
+        }
+
+        String deeplinkString = sessionResponseData.jsonResponse.optString("deeplink", null);
+        if (deeplinkString == null) {
+            return;
+        }
+        sessionResponseData.deeplink = Uri.parse(deeplinkString);
+    }
+
     private void sendAttributionRequestI() {
         if (activityHandlerWeakRef.get().getActivityState().isGdprForgotten) {
             return;
@@ -234,23 +247,10 @@ public class AttributionHandler implements IAttributionHandler,
         ActivityPackage attributionPackage = buildAndGetAttributionPackage(activityHandlerWeakRef.get().getInternalState());
         logger.verbose("%s", attributionPackage.getExtendedString());
 
-        Map<String, String> sendingParameters = generateSendingParametersI();
-
         activityPackageSender.sendActivityPackage(
                 attributionPackage,
-                sendingParameters,
+                null,
                 this);
-    }
-
-    private Map<String, String> generateSendingParametersI() {
-        HashMap<String, String> sendingParameters = new HashMap<>();
-
-        long now = System.currentTimeMillis();
-        String dateString = Util.dateFormatter.format(now);
-
-        PackageBuilder.addString(sendingParameters, "sent_at", dateString);
-
-        return sendingParameters;
     }
 
     private ActivityPackage buildAndGetAttributionPackage(ActivityHandler.InternalState internalState) {
@@ -261,6 +261,7 @@ public class AttributionHandler implements IAttributionHandler,
                 activityHandler.getDeviceInfo(),
                 activityHandler.getActivityState(),
                 activityHandler.getGlobalParameters(),
+                activityHandler.getFirstSessionDelayManager(),
                 now);
         packageBuilder.internalState = internalState;
 

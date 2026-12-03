@@ -1,7 +1,6 @@
 package com.adjust.sdk;
 
 import android.content.Context;
-import android.net.Uri;
 
 /**
  * Created by pfms on 15/12/14.
@@ -22,9 +21,11 @@ public interface IActivityHandler {
     boolean isEnabled();
     void isEnabled(OnIsEnabledListener onIsEnabledListener);
 
-    void processDeeplink(Uri url, long clickTime);
+    void processDeeplink(AdjustDeeplink deeplink, long clickTime);
 
-    void processAndResolveDeeplink(Uri url, long clickTime, OnDeeplinkResolvedListener callback);
+    void processAndResolveDeeplink(AdjustDeeplink deeplink, long clickTime, OnDeeplinkResolvedListener callback);
+
+    void processRemoteTriggers(ResponseData responseData);
 
     boolean updateAttributionI(AdjustAttribution attribution);
 
@@ -43,6 +44,8 @@ public interface IActivityHandler {
     void sendPreinstallReferrer();
 
     void sendInstallReferrer(ReferrerDetails referrerDetails, String referrerApi);
+
+    void sendLicenseVerificationData(LicenseData licenseVerificationData);
 
     void setOfflineMode(boolean enabled);
 
@@ -78,13 +81,27 @@ public interface IActivityHandler {
 
     void verifyAndTrackPlayStorePurchase(AdjustEvent event, OnPurchaseVerificationFinishedListener callback);
 
+    void endFirstSessionDelay();
+
+    void setCoppaComplianceInDelay(final boolean isCoppaComplianceEnabled);
+
+    void setPlayStoreKidsComplianceInDelay(final boolean isPlayStoreKidsComplianceEnabled);
+
+    void setExternalDeviceIdInDelay(final String externalDeviceId);
+
     void gotOptOutResponse();
 
     Context getContext();
 
     void getAdid(OnAdidReadListener onAdidReadListener);
 
+    void getAdidWithTimeout(long timeoutInMilliSec, OnAdidReadListener onAdidReadListener);
+
     void getAttribution(OnAttributionReadListener onAttributionReadListener);
+
+    void getAttributionWithTimeout(long timeoutInMilliSec, OnAttributionReadListener onAttributionReadListener);
+
+    void getThirdPartySharingSettingsWithTimeout(long timeoutInMilliSec, OnThirdPartySharingSettingsReadListener onThirdPartySharingSettingsReadListener);
 
     AdjustConfig getAdjustConfig();
 
@@ -93,6 +110,8 @@ public interface IActivityHandler {
     ActivityState getActivityState();
 
     GlobalParameters getGlobalParameters();
+
+    FirstSessionDelayManager getFirstSessionDelayManager();
 
     ActivityHandler.InternalState getInternalState();
 

@@ -1,7 +1,6 @@
 package com.adjust.sdk;
 
 import android.content.Context;
-import android.net.Uri;
 
 import java.util.Map;
 
@@ -32,7 +31,7 @@ public class Adjust {
      */
     public static synchronized AdjustInstance getDefaultInstance() {
         @SuppressWarnings("unused")
-        String VERSION = "!SDK-VERSION-STRING!:com.adjust.sdk:adjust-android:5.0.2";
+        String VERSION = "!SDK-VERSION-STRING!:com.adjust.sdk:adjust-android:5.8.1";
 
         if (defaultInstance == null) {
             defaultInstance = new AdjustInstance();
@@ -338,6 +337,33 @@ public class Adjust {
     }
 
     /**
+     * Called to get value of unique Adjust device identifier with a timeout
+     *
+     * @param context            Application context
+     * @param timeoutInMilliSec  Timeout in milliseconds. If adid is not available within this time,
+     *                           the callback will return null adid.
+     * @param onAdidReadListener Callback to get triggered once identifier is obtained.
+     */
+    public static void getAdidWithTimeout(final Context context, final long timeoutInMilliSec,
+                                          final OnAdidReadListener onAdidReadListener) {
+        if (context == null) {
+            AdjustFactory.getLogger().error("Context for getting adid can't be null");
+            return;
+        }
+        if (timeoutInMilliSec < 0) {
+            AdjustFactory.getLogger().error("Timeout value for getting adid can't be negative");
+            return;
+        }
+        if (onAdidReadListener == null) {
+            AdjustFactory.getLogger().error("Callback for getting adid can't be null");
+            return;
+        }
+
+        AdjustInstance adjustInstance = Adjust.getDefaultInstance();
+        adjustInstance.getAdidWithTimeout(extractApplicationContext(context), timeoutInMilliSec, onAdidReadListener);
+    }
+
+    /**
      * Called to get user's current attribution value.
      *
      *  @param attributionReadListener Callback to get triggered once attribution is obtained
@@ -349,6 +375,61 @@ public class Adjust {
         }
         AdjustInstance adjustInstance = Adjust.getDefaultInstance();
         adjustInstance.getAttribution(attributionReadListener);
+    }
+
+    /**
+     * Called to get user's current attribution value.
+     *
+     * @param context                 Application context
+     * @param timeoutInMilliSec       Timeout in milliseconds. If attribution is not available within this time,
+     *                                the callback will return null attribution.
+     * @param attributionReadListener Callback to get triggered once attribution is obtained
+     */
+    public static void getAttributionWithTimeout(final Context context, final long timeoutInMilliSec,
+                                                 final OnAttributionReadListener attributionReadListener) {
+        if (context == null) {
+            AdjustFactory.getLogger().error("Context for getting attribution can't be null");
+            return;
+        }
+        if (timeoutInMilliSec < 0) {
+            AdjustFactory.getLogger().error("Timeout value for getting attribution can't be negative");
+            return;
+        }
+        if (attributionReadListener == null) {
+            AdjustFactory.getLogger().error("Callback for getting attribution can't be null");
+            return;
+        }
+
+        AdjustInstance adjustInstance = Adjust.getDefaultInstance();
+        adjustInstance.getAttributionWithTimeout(extractApplicationContext(context), timeoutInMilliSec, attributionReadListener);
+    }
+
+    /**
+     * Called to get user's current third party sharing settings.
+     *
+     * @param context                                 Application context
+     * @param timeoutInMilliSec                       Timeout in milliseconds. If third party sharing settings
+     *                                                are not available within this time, the callback will return null.
+     * @param listener Callback to get triggered once third party sharing settings are obtained
+     */
+    public static void getThirdPartySharingSettingsWithTimeout(final Context context, final long timeoutInMilliSec,
+                                                               final OnThirdPartySharingSettingsReadListener listener) {
+        if (listener == null) {
+            AdjustFactory.getLogger().error("Callback for getting third party sharing settings can't be null");
+            return;
+        }
+        if (context == null) {
+            AdjustFactory.getLogger().error("Context for getting third party sharing settings can't be null");
+            listener.onThirdPartySharingSettingsRead(null);
+            return;
+        }
+        if (timeoutInMilliSec < 0) {
+            AdjustFactory.getLogger().error("Timeout value for getting third party sharing settings can't be negative");
+            listener.onThirdPartySharingSettingsRead(null);
+            return;
+        }
+        AdjustInstance adjustInstance = Adjust.getDefaultInstance();
+        adjustInstance.getThirdPartySharingSettingsWithTimeout(extractApplicationContext(context), timeoutInMilliSec, listener);
     }
 
     /**
@@ -428,6 +509,60 @@ public class Adjust {
     public static void verifyAndTrackPlayStorePurchase(final AdjustEvent event, OnPurchaseVerificationFinishedListener callback) {
         AdjustInstance adjustInstance = Adjust.getDefaultInstance();
         adjustInstance.verifyAndTrackPlayStorePurchase(event, callback);
+    }
+
+    /**
+     * Called to end the delay for first session to be sent to Adjust.
+     *
+     */
+    public static void endFirstSessionDelay() {
+        Adjust.getDefaultInstance().endFirstSessionDelay();
+    }
+
+    /**
+     * Called to enable COPPA (Children's Online Privacy Protection Act) compliance
+     * for the application when is in first session delay.
+     *
+     */
+    public static void enableCoppaComplianceInDelay() {
+        Adjust.getDefaultInstance().enableCoppaComplianceInDelay();
+    }
+
+    /**
+     * Called to disable COPPA (Children's Online Privacy Protection Act) compliance
+     * for the application when is in first session delay.
+     *
+     */
+    public static void disableCoppaComplianceInDelay() {
+        Adjust.getDefaultInstance().disableCoppaComplianceInDelay();
+    }
+
+    /**
+     * Called to enable Play Store Kids App compliance for the application
+     * when is in first session delay.
+     *
+     */
+    public static void enablePlayStoreKidsComplianceInDelay() {
+        Adjust.getDefaultInstance().enablePlayStoreKidsComplianceInDelay();
+    }
+
+    /**
+     * Called to disable Play Store Kids App compliance for the application
+     * when is in first session delay.
+     *
+     */
+    public static void disablePlayStoreKidsComplianceInDelay() {
+        Adjust.getDefaultInstance().disablePlayStoreKidsComplianceInDelay();
+    }
+
+    /**
+     * Called to set a custom defined unique device ID (optional) when is in first session delay.
+     * Note: Make sure to have a UNIQUE external ID for each user / device.
+     *
+     * @param externalDeviceId   External device ID
+     */
+    public static void setExternalDeviceIdInDelay(final String externalDeviceId) {
+        Adjust.getDefaultInstance().setExternalDeviceIdInDelay(externalDeviceId);
     }
 
     /**

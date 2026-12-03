@@ -2,6 +2,7 @@ package com.adjust.sdk;
 
 import android.net.Uri;
 import android.content.Context;
+import android.os.Handler;
 
 import com.adjust.sdk.scheduler.AsyncTaskExecutor;
 import com.adjust.sdk.scheduler.SingleThreadCachedScheduler;
@@ -19,13 +20,9 @@ import java.util.ArrayList;
 public class AdjustInstance {
     public static class PreLaunchActions {
         public List<IRunActivityHandler> preLaunchActionsArray;
-        public List<AdjustThirdPartySharing> preLaunchAdjustThirdPartySharingArray;
-        public Boolean lastMeasurementConsentTracked;
 
         public PreLaunchActions() {
             preLaunchActionsArray = new ArrayList<>();
-            preLaunchAdjustThirdPartySharingArray = new ArrayList<>();
-            lastMeasurementConsentTracked = null;
         }
     }
 
@@ -53,8 +50,11 @@ public class AdjustInstance {
 
     private OnDeeplinkResolvedListener cachedDeeplinkResolutionCallback;
 
-    private ArrayList<OnAdidReadListener> cachedAdidReadCallbacks = new ArrayList<>();
-    private ArrayList<OnAttributionReadListener> cachedAttributionReadCallbacks = new ArrayList<>();
+    private final ArrayList<OnAdidReadListener> cachedAdidReadCallbacks = new ArrayList<>();
+    private final ArrayList<AdjustTimeoutCallback> cachedAdidReadTimeoutCallbacks = new ArrayList<>();
+    private final ArrayList<OnAttributionReadListener> cachedAttributionReadCallbacks = new ArrayList<>();
+    private final ArrayList<AdjustTimeoutCallback> cachedAttributionReadTimeoutCallbacks = new ArrayList<>();
+    private final ArrayList<AdjustTimeoutCallback> cachedThirdPartySharingTimeoutCallbacks = new ArrayList<>();
     /**
      * Base path for Adjust packages.
      */
@@ -108,7 +108,10 @@ public class AdjustInstance {
         adjustConfig.purchaseVerificationPath = this.purchaseVerificationPath;
         adjustConfig.cachedDeeplinkResolutionCallback = cachedDeeplinkResolutionCallback;
         adjustConfig.cachedAdidReadCallbacks = cachedAdidReadCallbacks;
+        adjustConfig.cachedAdidReadTimeoutCallbacks = cachedAdidReadTimeoutCallbacks;
         adjustConfig.cachedAttributionReadCallbacks = cachedAttributionReadCallbacks;
+        adjustConfig.cachedAttributionReadTimeoutCallbacks = cachedAttributionReadTimeoutCallbacks;
+        adjustConfig.cachedThirdPartySharingTimeoutCallbacks = cachedThirdPartySharingTimeoutCallbacks;
 
         activityHandler = AdjustFactory.getActivityHandler(adjustConfig);
         setSendingReferrersAsNotSent(adjustConfig.context);
@@ -209,11 +212,11 @@ public class AdjustInstance {
 
         long clickTime = System.currentTimeMillis();
         if (!checkActivityHandler("processDeeplink", true)) {
-            saveDeeplink(adjustDeeplink.url, clickTime, context);
+            saveDeeplink(adjustDeeplink, clickTime, context);
             return;
         }
 
-        activityHandler.processDeeplink(adjustDeeplink.url, clickTime);
+        activityHandler.processDeeplink(adjustDeeplink, clickTime);
     }
 
     /**
@@ -242,13 +245,13 @@ public class AdjustInstance {
         // if deeplink processing is triggered prior to SDK being initialized
         long clickTime = System.currentTimeMillis();
         if (!checkActivityHandler("processAndResolveDeeplink", true)) {
-            saveDeeplink(adjustDeeplink.url, clickTime, context);
+            saveDeeplink(adjustDeeplink, clickTime, context);
             this.cachedDeeplinkResolutionCallback = callback;
             return;
         }
 
         // if deeplink processing was triggered with SDK being initialized
-        activityHandler.processAndResolveDeeplink(adjustDeeplink.url, clickTime, callback);
+        activityHandler.processAndResolveDeeplink(adjustDeeplink, clickTime, callback);
     }
 
     /**
@@ -471,7 +474,8 @@ public class AdjustInstance {
 
     public void trackThirdPartySharing(final AdjustThirdPartySharing adjustThirdPartySharing) {
         if (!checkActivityHandler("third party sharing", true)) {
-            preLaunchActions.preLaunchAdjustThirdPartySharingArray.add(adjustThirdPartySharing);
+            preLaunchActions.preLaunchActionsArray.add(activityHandlerInner ->
+              activityHandlerInner.tryTrackThirdPartySharingI(adjustThirdPartySharing));
             return;
         }
 
@@ -480,7 +484,8 @@ public class AdjustInstance {
 
     public void trackMeasurementConsent(final boolean consentMeasurement) {
         if (!checkActivityHandler("measurement consent", true)) {
-            preLaunchActions.lastMeasurementConsentTracked = consentMeasurement;
+            preLaunchActions.preLaunchActionsArray.add(activityHandlerInner ->
+              activityHandlerInner.tryTrackMeasurementConsentI(consentMeasurement));
             return;
         }
 
@@ -526,6 +531,39 @@ public class AdjustInstance {
     }
 
     /**
+     * Called to get value of unique Adjust device identifier.
+     *
+     * @param context Application context
+     * @param timeoutInMilliSec  Timeout in milliseconds.
+     * @param onAdidReadListener Callback to get triggered once identifier is obtained.
+     */
+    public void getAdidWithTimeout(Context context, long timeoutInMilliSec, OnAdidReadListener onAdidReadListener) {
+        if (!checkActivityHandler("getAdidWithTimeout")) {
+            ThreadExecutor executor = new SingleThreadCachedScheduler("getAdidWithTimeout");
+            executor.submit(new Runnable() {
+                @Override
+                public void run() {
+                    String adid = Util.getAdidFromActivityStateFile(context);
+                    if (adid != null) {
+                        new Handler(context.getMainLooper()).post(new Runnable() {
+                            @Override
+                            public void run() {
+                                onAdidReadListener.onAdidRead(adid);
+                            }
+                        });
+                        return;
+                    }
+
+                    // adid not found locally
+                    ActivityHandler.queueGetAdidWithTimeout(timeoutInMilliSec, onAdidReadListener, cachedAdidReadTimeoutCallbacks, context);
+                }
+            });
+            return;
+        }
+        activityHandler.getAdidWithTimeout(timeoutInMilliSec, onAdidReadListener);
+    }
+
+    /**
      * Called to get user's current attribution value.
      *
      * @param attributionReadListener Callback to get triggered once attribution is obtained.
@@ -536,6 +574,71 @@ public class AdjustInstance {
             return;
         }
         activityHandler.getAttribution(attributionReadListener);
+    }
+
+    /**
+     * Called to get user's current attribution value.
+     *
+     * @param context Application context
+     * @param timeoutInMilliSec       Timeout in milliseconds.
+     * @param attributionReadListener Callback to get triggered once attribution is obtained.
+     */
+    public void getAttributionWithTimeout(Context context, long timeoutInMilliSec, OnAttributionReadListener attributionReadListener) {
+        if (!checkActivityHandler("getAttributionWithTimeout")) {
+            ThreadExecutor executor = new SingleThreadCachedScheduler("getAttributionWithTimeout");
+            executor.submit(new Runnable() {
+                @Override
+                public void run() {
+                    AdjustAttribution adjustAttribution = Util.getAttributionFromAttributionFile(context);
+                    if (adjustAttribution != null) {
+                        new Handler(context.getMainLooper()).post(new Runnable() {
+                            @Override
+                            public void run() {
+                                attributionReadListener.onAttributionRead(adjustAttribution);
+                            }
+                        });
+                    } else {
+                        // attribution not found locally
+                        ActivityHandler.queueGetAttributionWithTimeout(timeoutInMilliSec, attributionReadListener, cachedAttributionReadTimeoutCallbacks, context);
+                    }
+                }
+            });
+            return;
+        }
+        activityHandler.getAttributionWithTimeout(timeoutInMilliSec, attributionReadListener);
+    }
+
+    /**
+     * Called to get user's current third party sharing settings.
+     *
+     * @param context                                 Application context
+     * @param timeoutInMilliSec                       Timeout in milliseconds. If third party sharing settings
+     *                                                are not available within this time, the callback will return null.
+     * @param listener Callback to get triggered once third party sharing settings are obtained
+     */
+    public void getThirdPartySharingSettingsWithTimeout(Context context, long timeoutInMilliSec, OnThirdPartySharingSettingsReadListener listener) {
+        if (!checkActivityHandler("getThirdPartySharingSettings")) {
+            ThreadExecutor executor = new SingleThreadCachedScheduler("getThirdPartySharingSettings");
+            executor.submit(new Runnable() {
+                @Override
+                public void run() {
+                    AdjustThirdPartySharingResult adjustThirdPartySharingResult = SharedPreferencesManager.getDefaultInstance(context).getThirdPartySharingResult();
+                    if (adjustThirdPartySharingResult != null) {
+                        new Handler(context.getMainLooper()).post(new Runnable() {
+                            @Override
+                            public void run() {
+                                listener.onThirdPartySharingSettingsRead(adjustThirdPartySharingResult);
+                            }
+                        });
+                    } else {
+                        // third party sharing settings not found locally
+                        ActivityHandler.queueGetThirdPartySharingSettingsWithTimeout(timeoutInMilliSec, listener, cachedThirdPartySharingTimeoutCallbacks, context);
+                    }
+                }
+            });
+            return;
+        }
+        activityHandler.getThirdPartySharingSettingsWithTimeout(timeoutInMilliSec, listener);
     }
 
     /**
@@ -626,6 +729,54 @@ public class AdjustInstance {
             return;
         }
         activityHandler.verifyAndTrackPlayStorePurchase(event, callback);
+    }
+
+    public void endFirstSessionDelay() {
+        if (!checkActivityHandler("endFirstSessionDelay")) {
+            return;
+        }
+
+        activityHandler.endFirstSessionDelay();
+    }
+
+    public void enableCoppaComplianceInDelay() {
+        if (!checkActivityHandler("enableCoppaComplianceInDelay")) {
+            return;
+        }
+
+        activityHandler.setCoppaComplianceInDelay(true);
+    }
+
+    public void disableCoppaComplianceInDelay() {
+        if (!checkActivityHandler("disableCoppaComplianceInDelay")) {
+            return;
+        }
+
+        activityHandler.setCoppaComplianceInDelay(false);
+    }
+
+    public void enablePlayStoreKidsComplianceInDelay() {
+        if (!checkActivityHandler("enablePlayStoreKidsComplianceInDelay")) {
+            return;
+        }
+
+        activityHandler.setPlayStoreKidsComplianceInDelay(true);
+    }
+
+    public void disablePlayStoreKidsComplianceInDelay() {
+        if (!checkActivityHandler("disablePlayStoreKidsComplianceInDelay")) {
+            return;
+        }
+
+        activityHandler.setPlayStoreKidsComplianceInDelay(false);
+    }
+
+    public void setExternalDeviceIdInDelay(final String externalDeviceId) {
+        if (!checkActivityHandler("setExternalDeviceIdInDelay")) {
+            return;
+        }
+
+        activityHandler.setExternalDeviceIdInDelay(externalDeviceId);
     }
 
     /**
@@ -753,7 +904,7 @@ public class AdjustInstance {
      * @param clickTime Time when processDeeplink(Uri, Context) method was called
      * @param context   Application context
      */
-    private void saveDeeplink(final Uri deeplink, final long clickTime, final Context context) {
+    private void saveDeeplink(final AdjustDeeplink deeplink, final long clickTime, final Context context) {
         SharedPreferencesManager.getDefaultInstance(context).saveDeeplink(deeplink, clickTime);
     }
 
@@ -847,6 +998,10 @@ public class AdjustInstance {
         if (testOptions.ignoreSystemLifecycleBootstrap != null) {
             AdjustFactory.setIgnoreSystemLifecycleBootstrap(
               testOptions.ignoreSystemLifecycleBootstrap.booleanValue());
+        }
+        if (testOptions.allowUrlStrategyFallback != null) {
+            AdjustFactory.setAllowUrlStrategyFallback(
+                    testOptions.allowUrlStrategyFallback.booleanValue());
         }
     }
 }

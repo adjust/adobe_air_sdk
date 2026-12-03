@@ -19,7 +19,8 @@ public interface Constants {
     int THIRTY_MINUTES = 30 * ONE_MINUTE;
     int ONE_HOUR = 2 * THIRTY_MINUTES;
 
-    int CONNECTION_TIMEOUT = Constants.ONE_MINUTE;
+    int CONNECTION_TIMEOUT = ONE_MINUTE;
+    int CONNECTION_TIMEOUT_VERIFY = 30 * ONE_SECOND;
     int SOCKET_TIMEOUT = Constants.ONE_MINUTE;
     int MAX_WAIT_INTERVAL = Constants.ONE_MINUTE;
 
@@ -37,10 +38,11 @@ public interface Constants {
 
     String SCHEME = "https";
     String AUTHORITY = "app.adjust.com";
-    String CLIENT_SDK = "android5.0.2";
+    String CLIENT_SDK = "android5.8.1";
     String LOGTAG = "Adjust";
     String REFTAG = "reftag";
     String INSTALL_REFERRER = "install_referrer";
+    String LICENSE_VERIFICATION = "google_lvl";
     String REFERRER_API_GOOGLE = "google";
     String REFERRER_API_HUAWEI_ADS = "huawei_ads";
     String REFERRER_API_HUAWEI_APP_GALLERY = "huawei_app_gallery";
@@ -56,6 +58,7 @@ public interface Constants {
     String ATTRIBUTION_FILENAME = "AdjustAttribution";
     String GLOBAL_CALLBACK_PARAMETERS_FILENAME = "AdjustGlobalCallbackParameters";
     String GLOBAL_PARTNER_PARAMETERS_FILENAME = "AdjustGlobalPartnerParameters";
+    String EVENT_METADATA_FILENAME = "AdjustEventMetadata";
 
     String MALFORMED = "malformed";
     String SMALL = "small";
@@ -90,6 +93,7 @@ public interface Constants {
     String CONTENT_PROVIDER = "content_provider";
     String CONTENT_PROVIDER_INTENT_ACTION = "content_provider_intent_action";
     String CONTENT_PROVIDER_NO_PERMISSION = "content_provider_no_permission";
+    String CONTENT_PROVIDER_SAMSUNG_MAPS = "content_provider_samsung_maps";
     String FILE_SYSTEM = "file_system";
     String SYSTEM_INSTALLER_REFERRER = "system_installer_referrer";
 
@@ -100,4 +104,14 @@ public interface Constants {
     String ADJUST_PREINSTALL_CONTENT_PROVIDER_INTENT_ACTION = "com.attribution.REFERRAL_PROVIDER";
     String ADJUST_PREINSTALL_FILE_SYSTEM_PATH = "/data/local/tmp/adjust.preinstall";
     String EXTRA_SYSTEM_INSTALLER_REFERRER = "com.attribution.EXTRA_SYSTEM_INSTALLER_REFERRER";
+
+    String SAMSUNG_PREINSTALL_CONTENT_URI_AUTHORITY = "com.samsung.android.mapsagent.providers.apptracking";
+    String SAMSUNG_PREINSTALL_CONTENT_URI_PATH = "info";
+    String SAMSUNG_PREINSTALL_APP_TRACKING_ID = "ADJUSTSS0001";
+    String SAMSUNG_PREINSTALL_PAYLOAD_PROVIDER = "samsung_maps";
+
+    String ADID_TIMEOUT_TIMER_NAME = "Get Adid timeout timer";
+    String ATTRIBUTION_TIMEOUT_TIMER_NAME = "Get Attribution timeout timer";
+    String TPS_SETTINGS_TIMEOUT_TIMER_NAME = "Get Third party sharing settings timeout timer";
+
 }

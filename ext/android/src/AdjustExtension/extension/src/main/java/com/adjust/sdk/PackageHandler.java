@@ -170,7 +170,7 @@ public class PackageHandler implements IPackageHandler,
             }
         };
 
-        if (responseData.retryIn != null) {
+        if (responseData.retryIn != null && responseData.retryIn > 0) {
             long retryIn = responseData.retryIn;
             scheduler.schedule(runnable, retryIn);
             return;
@@ -276,11 +276,6 @@ public class PackageHandler implements IPackageHandler,
 
     private Map<String, String> generateSendingParametersI() {
         HashMap<String, String> sendingParameters = new HashMap<>();
-
-        long now = System.currentTimeMillis();
-        String dateString = Util.dateFormatter.format(now);
-
-        PackageBuilder.addString(sendingParameters, "sent_at", dateString);
 
         int queueSize = packageQueue.size() - 1;
         if (queueSize > 0) {
