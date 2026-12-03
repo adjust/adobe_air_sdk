@@ -38,6 +38,7 @@ DerivedData
 ### Custom ###
 *.dSYM
 *.a
+!ext/ios/AdjustSigSdk.a
 *.pfx
 ext/ios/AdjustSdk.framework
 ext/ios/src/AdjustExtension/include/Adjust/AdjustSdk.framework
