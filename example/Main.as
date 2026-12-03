@@ -10,30 +10,61 @@ package {
     import com.adjust.sdk.AdjustEnvironment;
     import com.adjust.sdk.AdjustLogLevel;
 
-    import flash.display.SimpleButton;
+    import flash.display.GradientType;
+    import flash.display.Screen;
     import flash.display.Sprite;
+    import flash.display.StageAlign;
+    import flash.display.StageScaleMode;
+    import flash.events.Event;
     import flash.events.MouseEvent;
+    import flash.geom.Matrix;
+    import flash.geom.Rectangle;
     import flash.system.Capabilities;
     import flash.text.TextField;
-    import flash.text.TextFormat;
     import flash.text.TextFieldAutoSize;
+    import flash.text.TextFormat;
+    import flash.text.TextFormatAlign;
     import flash.utils.Dictionary;
 
     public class Main extends Sprite {
-        private static var IsEnabledTextField:TextField;
-        private static var DeviceIdTextField:TextField;
+        // Adjust brand colors
+        private static const NAVY:uint = 0x1B2951;
+        private static const NAVY_LIGHT:uint = 0x2A3A5C;
+        // white at 80% on top of the navy background
+        private static const WHITE_80:uint = 0xD1D4DC;
+
+        // number of pixels in one density independent pixel
+        private var scale:Number;
+        // scrollable part of the screen
+        private var content:Sprite;
+        private var contentHeight:Number;
+        private var alert:Sprite;
+
+        private var toggleSdkField:TextField;
+        private var toggleSdkText:String = "Toggle SDK";
+        private var toggleOfflineField:TextField;
+        private var toggleOfflineText:String = "Enable Offline Mode";
+        private var isOffline:Boolean = false;
+
+        // scrolling state
+        private var pressY:Number;
+        private var pressContentY:Number;
+        private var isDragging:Boolean = false;
 
         public function Main() {
-            buildButton(-4, "Track Simple Event", TrackEventClick);
-            buildButton(-3, "Track Revenue Event", TrackRevenueClick);
-            buildButton(-2, "Track Callback Event", TrackCallbackClick);
-            buildButton(-1, "Track Partner Event", TrackPartnerClick);
-            buildButton(1, "Enable Offline Mode", EnableOfflineModeClick);
-            buildButton(2, "Disable Offline Mode", DisableOfflineModeClick);
-            buildButton(3, "Enable SDK", SetEnableClick);
-            buildButton(4, "Disable SDK", SetDisableClick);
-            IsEnabledTextField = buildButton(5, "Is SDK Enabled?", IsEnabledClick);
-            DeviceIdTextField = buildButton(6, "Get IDs", GetIDs);
+            stage.scaleMode = StageScaleMode.NO_SCALE;
+            stage.align = StageAlign.TOP_LEFT;
+            // Android: density independent pixels, iOS: points (AIR reports more than 400 dpi for 3x screens)
+            scale = Capabilities.screenDPI / 160;
+            if (Capabilities.version.indexOf("IOS") == 0) {
+                scale = Capabilities.screenDPI > 400 ? 3 : 2;
+            }
+
+            buildUi();
+            stage.addEventListener(Event.RESIZE, function (event:Event):void {
+                buildUi();
+            });
+            stage.addEventListener(MouseEvent.MOUSE_DOWN, onPress);
 
             // -------- Adjust Configuration -------- //
             var adjustConfig:AdjustConfig = new AdjustConfig("2fm9gkqubvpc", AdjustEnvironment.SANDBOX);
@@ -116,29 +147,27 @@ package {
 
             Adjust.initSdk(adjustConfig);
 
-            // -------- Adjust Configuration -------- //
+            Adjust.isEnabled(function (isEnabled:Boolean):void {
+                setToggleSdkText(isEnabled ? "Disable SDK" : "Enable SDK");
+            });
         }
 
-        private static function TrackEventClick(Event:MouseEvent):void {
-            trace ("Track simple event button tapped!");
+        // -------- Actions -------- //
 
+        private function trackSimpleEvent():void {
             var adjustEvent:AdjustEvent = new AdjustEvent("g3mfiw");
 
             Adjust.trackEvent(adjustEvent);
         }
 
-        private static function TrackRevenueClick(Event:MouseEvent):void {
-            trace ("Track revenue event button tapped!");
-
+        private function trackRevenueEvent():void {
             var adjustEvent:AdjustEvent = new AdjustEvent("a4fd35");
             adjustEvent.setRevenue(0.01, "EUR");
 
             Adjust.trackEvent(adjustEvent);
         }
 
-        private static function TrackCallbackClick(Event:MouseEvent):void {
-            trace ("Track callback event button tapped!");
-
+        private function trackCallbackEvent():void {
             var adjustEvent:AdjustEvent = new AdjustEvent("34vgg9");
 
             adjustEvent.addCallbackParameter("foo", "bar");
@@ -148,9 +177,7 @@ package {
             Adjust.trackEvent(adjustEvent);
         }
 
-        private static function TrackPartnerClick(Event:MouseEvent):void {
-            trace ("Track partner event button tapped!");
-
+        private function trackPartnerEvent():void {
             var adjustEvent:AdjustEvent = new AdjustEvent("w788qs");
 
             adjustEvent.addPartnerParameter("foo", "bar");
@@ -160,158 +187,294 @@ package {
             Adjust.trackEvent(adjustEvent);
         }
 
-        private static function EnableOfflineModeClick(Event:MouseEvent):void {
-            Adjust.switchToOfflineMode();
+        private function getGoogleAdId():void {
+            Adjust.getGoogleAdId(function (googleAdId:String):void {
+                showCustomAlert("Received Google Advertising Id:\n" + googleAdId, "Google Advertising ID");
+            });
         }
 
-        private static function DisableOfflineModeClick(Event:MouseEvent):void {
-            Adjust.switchBackToOnlineMode();
+        private function getAdjustIdentifier():void {
+            Adjust.getAdid(function (adid:String):void {
+                showCustomAlert("Received Adjust identifier:\n" + adid, "Adjust Identifier");
+            });
         }
 
-        private static function SetEnableClick(Event:MouseEvent):void {
-            Adjust.enable();
+        private function getIdfa():void {
+            Adjust.getIdfa(function (idfa:String):void {
+                showCustomAlert("Received IDFA:\n" + idfa, "IDFA");
+            });
         }
 
-        private static function SetDisableClick(Event:MouseEvent):void {
-            Adjust.disable();
+        private function getAttribution():void {
+            Adjust.getAttribution(function (attribution:AdjustAttribution):void {
+                var message:String = "Tracker token: " + attribution.getTrackerToken() + "\n" +
+                                     "Tracker name: " + attribution.getTrackerName() + "\n" +
+                                     "Campaign: " + attribution.getCampaign() + "\n" +
+                                     "Network: " + attribution.getNetwork() + "\n" +
+                                     "Creative: " + attribution.getCreative() + "\n" +
+                                     "Adgroup: " + attribution.getAdgroup() + "\n" +
+                                     "Click label: " + attribution.getClickLabel() + "\n" +
+                                     "Cost type: " + attribution.getCostType() + "\n" +
+                                     "Cost amount: " + (isNaN(attribution.getCostAmount()) ? "NaN" : attribution.getCostAmount().toString()) + "\n" +
+                                     "Cost currency: " + attribution.getCostCurrency() + "\n" +
+                                     "FB install referrer: " + attribution.getFbInstallReferrer();
+                showCustomAlert(message, "Attribution");
+            });
         }
 
-        private static function IsEnabledClick(Event:MouseEvent):void {
-            Adjust.isEnabled(function (isEnabled:Boolean): void {
+        private function toggleSdk():void {
+            Adjust.isEnabled(function (isEnabled:Boolean):void {
                 if (isEnabled) {
-                    IsEnabledTextField.text = "Is enabled? TRUE";
+                    Adjust.disable();
+                    setToggleSdkText("Enable SDK");
+                    showCustomAlert("Adjust SDK has been disabled", "SDK State");
                 } else {
-                    IsEnabledTextField.text = "Is enabled? FALSE";
+                    Adjust.enable();
+                    setToggleSdkText("Disable SDK");
+                    showCustomAlert("Adjust SDK has been enabled", "SDK State");
                 }
             });
         }
 
-        private static function GetIDs(Event:MouseEvent):void {
-            trace ("Get IDs button tapped");
-
-            Adjust.getAttribution(function (attribution:AdjustAttribution): void {
-                trace("Tracker token = " + attribution.getTrackerToken());
-                trace("Tracker name = " + attribution.getTrackerName());
-                trace("Campaign = " + attribution.getCampaign());
-                trace("Network = " + attribution.getNetwork());
-                trace("Creative = " + attribution.getCreative());
-                trace("Adgroup = " + attribution.getAdgroup());
-                trace("Click label = " + attribution.getClickLabel());
-                trace("Cost type = " + attribution.getCostType());
-                trace("Cost amount = " + isNaN(attribution.getCostAmount()) ? "NaN" : attribution.getCostAmount().toString());
-                trace("Cost currency = " + attribution.getCostCurrency());
-                trace("FB install referrer = " + attribution.getFbInstallReferrer());
-            });
-            Adjust.getAdid(function (adid:String): void {
-                trace("Adid = " + adid);
-            });
-            Adjust.getLastDeeplink(function (lastDeeplink:String): void {
-                trace("Last deeplink = " + lastDeeplink);
-            });
-            Adjust.getIdfa(function (idfa:String): void {
-                trace("IDFA = " + idfa);
-            });
-            Adjust.getIdfv(function (idfv:String): void {
-                trace("IDFV = " + idfv);
-            });
-            Adjust.getAppTrackingAuthorizationStatus(function (status:int): void {
-                trace("Authorization status = " + status.toString());
-            });
-            Adjust.requestAppTrackingAuthorization(function (status:int): void {
-                trace("Authorization status = " + status.toString());
-            });
-            Adjust.updateSkanConversionValue(6, "low", false, function (error:String): void {
-                trace("Error = " + error);
-            });
-            Adjust.getGoogleAdId(function (googleAdId:String): void {
-                trace("Google Ad ID = " + googleAdId);
-            });
-            Adjust.getAmazonAdId(function (amazonAdId:String): void {
-                trace("Amazon Ad ID = " + amazonAdId);
+        private function checkIfSdkEnabled():void {
+            Adjust.isEnabled(function (isEnabled:Boolean):void {
+                showCustomAlert("Adjust is enabled = " + isEnabled, "SDK Enabled?");
             });
         }
 
-        private function buildButton(number:int, text:String, clickFunction:Function):TextField {
-            var buttonHeight:int = 40;
-            var yPosition:int = 20 + stage.stageHeight * 0.25 +
-                (number < 0 ? number * buttonHeight : (number - 1) * buttonHeight) + ((number != 1 && number != -1) ?
-                        (number > 0 ? 20 * Math.abs(number) : -20 * Math.abs(number)) : number * 10);
+        private function toggleOfflineMode():void {
+            if (isOffline) {
+                Adjust.switchBackToOnlineMode();
+            } else {
+                Adjust.switchToOfflineMode();
+            }
+            isOffline = !isOffline;
+            toggleOfflineText = isOffline ? "Disable Offline Mode" : "Enable Offline Mode";
+            toggleOfflineField.text = toggleOfflineText;
+        }
 
-            var textField:TextField = new TextField();
-            textField.text = text;
-            textField.autoSize = TextFieldAutoSize.CENTER;
-            textField.mouseEnabled = false;
-            textField.x = (stage.stageWidth - textField.width) * 0.5;
-            textField.y = yPosition + 10;
+        private function setToggleSdkText(text:String):void {
+            toggleSdkText = text;
+            toggleSdkField.text = text;
+        }
 
-            var buttonSprite:Sprite = new Sprite();
-            buttonSprite.graphics.beginFill(0x82F0FF);
-            buttonSprite.graphics.drawRect((stage.stageWidth - 400) * 0.5, yPosition, 400, buttonHeight);
-            buttonSprite.graphics.endFill();
-            buttonSprite.addChild(textField);
+        // -------- User interface -------- //
 
-            var simpleButton:SimpleButton = new SimpleButton();
-            simpleButton.downState = buttonSprite;
-            simpleButton.upState = buttonSprite;
-            simpleButton.overState = buttonSprite;
-            simpleButton.hitTestState = buttonSprite;
-            simpleButton.addEventListener(MouseEvent.CLICK, clickFunction);
+        private function dp(value:Number):Number {
+            return Math.round(value * scale);
+        }
 
-            addChild(simpleButton);
+        private function buildUi():void {
+            var w:Number = stage.stageWidth;
+            var h:Number = stage.stageHeight;
+            // parts of the screen which are taken by the system bars
+            var safeArea:Rectangle = Screen.mainScreen.safeArea;
+            var topInset:Number = Math.max(0, safeArea.y);
+            var bottomInset:Number = Math.max(0, h - safeArea.bottom);
+            var barHeight:Number = topInset + dp(56);
+            var padding:Number = dp(20);
 
-            return textField;
+            removeChildren();
+            alert = null;
+
+            // background gradient
+            var matrix:Matrix = new Matrix();
+            matrix.createGradientBox(w, h, Math.PI / 2);
+            graphics.clear();
+            graphics.beginGradientFill(GradientType.LINEAR, [NAVY, NAVY_LIGHT], [1, 1], [0, 255], matrix);
+            graphics.drawRect(0, 0, w, h);
+            graphics.endFill();
+
+            content = new Sprite();
+            addChild(content);
+
+            // header: icon, title and description
+            var y:Number = barHeight + padding;
+            var icon:Sprite = new Sprite();
+            icon.graphics.beginFill(0xFFFFFF, 0.1);
+            icon.graphics.drawRoundRect(0, 0, dp(80), dp(80), dp(32), dp(32));
+            icon.graphics.endFill();
+            icon.graphics.beginFill(0xFFFFFF);
+            icon.graphics.drawRect(dp(24), dp(42), dp(8), dp(16));
+            icon.graphics.drawRect(dp(36), dp(30), dp(8), dp(28));
+            icon.graphics.drawRect(dp(48), dp(22), dp(8), dp(36));
+            icon.graphics.endFill();
+            icon.x = (w - dp(80)) / 2;
+            icon.y = y;
+            content.addChild(icon);
+            y += dp(80) + dp(16);
+            y = addText("Adjust SDK Demo", 28, 0xFFFFFF, true, TextFormatAlign.CENTER, y) + dp(8);
+            y = addText("Explore the full functionality of the Adjust SDK\nwith this example application", 16, WHITE_80, false, TextFormatAlign.CENTER, y) + dp(32);
+
+            // event tracking section
+            y = addText("Event Tracking", 20, 0xFFFFFF, true, TextFormatAlign.LEFT, y) + dp(16);
+            addButton("Track Simple Event", y, trackSimpleEvent);
+            y += dp(56) + dp(12);
+            addButton("Track Revenue Event", y, trackRevenueEvent);
+            y += dp(56) + dp(12);
+            addButton("Track Callback Event", y, trackCallbackEvent);
+            y += dp(56) + dp(12);
+            addButton("Track Partner Event", y, trackPartnerEvent);
+            y += dp(56) + dp(32);
+
+            // device information section
+            y = addText("Device Information", 20, 0xFFFFFF, true, TextFormatAlign.LEFT, y) + dp(16);
+            addButton("Get Google AdId", y, getGoogleAdId);
+            y += dp(56) + dp(12);
+            addButton("Get Adjust Identifier", y, getAdjustIdentifier);
+            y += dp(56) + dp(12);
+            addButton("Get IDFA", y, getIdfa);
+            y += dp(56) + dp(12);
+            addButton("Get Attribution", y, getAttribution);
+            y += dp(56) + dp(32);
+
+            // SDK control section
+            y = addText("SDK Control", 20, 0xFFFFFF, true, TextFormatAlign.LEFT, y) + dp(16);
+            toggleSdkField = addButton(toggleSdkText, y, toggleSdk);
+            y += dp(56) + dp(12);
+            addButton("Is Enabled?", y, checkIfSdkEnabled);
+            y += dp(56) + dp(12);
+            toggleOfflineField = addButton(toggleOfflineText, y, toggleOfflineMode);
+            y += dp(56) + padding;
+            contentHeight = y + bottomInset;
+
+            // app bar stays on top of the scrolled content
+            var bar:Sprite = new Sprite();
+            bar.graphics.beginFill(NAVY);
+            bar.graphics.drawRect(0, 0, w, barHeight);
+            bar.graphics.endFill();
+            var title:TextField = createText("Adjust Example", 20, 0xFFFFFF, true, TextFormatAlign.CENTER, w);
+            title.y = topInset + (dp(56) - title.height) / 2;
+            bar.addChild(title);
+            addChild(bar);
+        }
+
+        private function createText(text:String, size:Number, color:uint, bold:Boolean, align:String, width:Number):TextField {
+            var format:TextFormat = new TextFormat("_sans", dp(size), color, bold);
+            format.align = align;
+
+            var field:TextField = new TextField();
+            field.defaultTextFormat = format;
+            field.selectable = false;
+            field.mouseEnabled = false;
+            field.multiline = true;
+            field.wordWrap = true;
+            field.width = width;
+            field.autoSize = TextFieldAutoSize.LEFT;
+            field.text = text;
+            return field;
+        }
+
+        // Adds text to the scrollable content and returns the position below it.
+        private function addText(text:String, size:Number, color:uint, bold:Boolean, align:String, y:Number):Number {
+            var field:TextField = createText(text, size, color, bold, align, stage.stageWidth - dp(40));
+            field.x = dp(20);
+            field.y = y;
+            content.addChild(field);
+            return y + field.height;
+        }
+
+        private function addButton(text:String, y:Number, action:Function):TextField {
+            var w:Number = stage.stageWidth - dp(40);
+            var h:Number = dp(56);
+
+            var button:Sprite = new Sprite();
+            button.graphics.beginFill(0x000000, 0.25);
+            button.graphics.drawRoundRect(0, dp(3), w, h, h, h);
+            button.graphics.endFill();
+            button.graphics.beginFill(0xFFFFFF);
+            button.graphics.drawRoundRect(0, 0, w, h, h, h);
+            button.graphics.endFill();
+            button.x = dp(20);
+            button.y = y;
+
+            var field:TextField = createText(text, 16, NAVY, true, TextFormatAlign.CENTER, w);
+            field.y = (h - field.height) / 2;
+            button.addChild(field);
+
+            button.addEventListener(MouseEvent.CLICK, function (event:MouseEvent):void {
+                // a tap which ended a scroll is not a tap on the button
+                if (!isDragging) {
+                    action();
+                }
+            });
+            content.addChild(button);
+            return field;
+        }
+
+        private function onPress(event:MouseEvent):void {
+            isDragging = false;
+            if (alert != null) {
+                return;
+            }
+            pressY = event.stageY;
+            pressContentY = content.y;
+            stage.addEventListener(MouseEvent.MOUSE_MOVE, onDrag);
+            stage.addEventListener(MouseEvent.MOUSE_UP, onRelease);
+        }
+
+        private function onDrag(event:MouseEvent):void {
+            var delta:Number = event.stageY - pressY;
+            if (!isDragging && Math.abs(delta) > dp(8)) {
+                isDragging = true;
+            }
+            if (isDragging) {
+                var minY:Number = Math.min(0, stage.stageHeight - contentHeight);
+                content.y = Math.max(minY, Math.min(0, pressContentY + delta));
+            }
+        }
+
+        private function onRelease(event:MouseEvent):void {
+            stage.removeEventListener(MouseEvent.MOUSE_MOVE, onDrag);
+            stage.removeEventListener(MouseEvent.MOUSE_UP, onRelease);
         }
 
         private function showCustomAlert(message:String, title:String = "Alert"):void {
-            var alert:Sprite = new Sprite();
-            alert.graphics.beginFill(0xCCCCCC, 1);
-            alert.graphics.drawRect(0, 0, 300, 200);
+            trace("[AdjustExample]: " + title + " - " + message);
+            closeAlert();
+
+            var w:Number = stage.stageWidth;
+            var h:Number = stage.stageHeight;
+            var boxWidth:Number = w - dp(64);
+            var textWidth:Number = boxWidth - dp(48);
+
+            var titleField:TextField = createText(title, 20, NAVY, true, TextFormatAlign.LEFT, textWidth);
+            var messageField:TextField = createText(message, 14, 0x333333, false, TextFormatAlign.LEFT, textWidth);
+            var okField:TextField = createText("OK", 14, NAVY, true, TextFormatAlign.RIGHT, textWidth);
+            var boxHeight:Number = dp(24) + titleField.height + dp(16) + messageField.height + dp(24) + okField.height + dp(16);
+
+            var box:Sprite = new Sprite();
+            box.graphics.beginFill(0xFFFFFF);
+            box.graphics.drawRoundRect(0, 0, boxWidth, boxHeight, dp(32), dp(32));
+            box.graphics.endFill();
+            box.x = dp(32);
+            box.y = Math.max(dp(16), (h - boxHeight) / 2);
+
+            titleField.x = messageField.x = okField.x = dp(24);
+            titleField.y = dp(24);
+            messageField.y = titleField.y + titleField.height + dp(16);
+            okField.y = messageField.y + messageField.height + dp(24);
+            box.addChild(titleField);
+            box.addChild(messageField);
+            box.addChild(okField);
+
+            // a tap anywhere closes the alert
+            alert = new Sprite();
+            alert.graphics.beginFill(0x000000, 0.5);
+            alert.graphics.drawRect(0, 0, w, h);
             alert.graphics.endFill();
-            alert.x = stage.stageWidth / 2 - 150;
-            alert.y = stage.stageHeight / 2 - 100;
-
-            var titleField:TextField = new TextField();
-            titleField.defaultTextFormat = new TextFormat("Arial", 16, 0x000000, true);
-            titleField.text = title;
-            titleField.width = 280;
-            titleField.height = 30;
-            titleField.x = 10;
-            titleField.y = 10;
-            titleField.selectable = false;
-            alert.addChild(titleField);
-
-            var messageField:TextField = new TextField();
-            messageField.defaultTextFormat = new TextFormat("Arial", 14, 0x000000);
-            messageField.text = message;
-            messageField.width = 280;
-            messageField.height = 100;
-            messageField.wordWrap = true;
-            messageField.x = 10;
-            messageField.y = 50;
-            messageField.selectable = false;
-            alert.addChild(messageField);
-
-            var closeButton:Sprite = new Sprite();
-            closeButton.graphics.beginFill(0x000000, 1);
-            closeButton.graphics.drawRect(0, 0, 80, 30);
-            closeButton.graphics.endFill();
-            closeButton.x = 110;
-            closeButton.y = 150;
-
-            var closeText:TextField = new TextField();
-            closeText.defaultTextFormat = new TextFormat("Arial", 14, 0xFFFFFF, true);
-            closeText.text = "Close";
-            closeText.width = 80;
-            closeText.height = 30;
-            closeText.mouseEnabled = false;
-            closeButton.addChild(closeText);
-
-            closeButton.addEventListener(MouseEvent.CLICK, function(event:MouseEvent):void {
-                stage.removeChild(alert);
+            alert.addChild(box);
+            alert.addEventListener(MouseEvent.CLICK, function (event:MouseEvent):void {
+                closeAlert();
             });
+            addChild(alert);
+        }
 
-            alert.addChild(closeButton);
-            stage.addChild(alert);
+        private function closeAlert():void {
+            if (alert != null) {
+                removeChild(alert);
+                alert = null;
+            }
         }
     }
 }

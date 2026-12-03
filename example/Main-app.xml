@@ -34,6 +34,7 @@
       <string>Random message explaning why is access to IDFA necessary.</string>
       ]]>
     </InfoAdditions>
+    <requestedDisplayResolution>high</requestedDisplayResolution>
   </iPhone>
 
   <android> 
