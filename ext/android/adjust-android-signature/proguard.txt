@@ -1,0 +1,7 @@
+# This configuration is required for SDK to execute Signature.
+
+# Specifies not to rename the given package.
+-keeppackagenames com.adjust.sdk.sig
+
+# Keep all public classes with their members of the package (don't remove or rename).
+-keep public class com.adjust.sdk.sig.** { *; }
