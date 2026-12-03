@@ -4,7 +4,7 @@ package com.adjust.sdk {
     import flash.external.ExtensionContext;
 
     public class Adjust extends EventDispatcher {
-        private static var sdkPrefix:String = "adobe_air5.0.0";
+        private static var sdkPrefix:String = "adobe_air5.8.0";
         private static var errorMessage:String = "Adjust: SDK not started. Start it manually using the 'initSdk' method";
 
         private static var extensionContext:ExtensionContext = null;
