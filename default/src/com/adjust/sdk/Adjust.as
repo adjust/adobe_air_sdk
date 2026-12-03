@@ -157,12 +157,20 @@ package com.adjust.sdk {
             trace("Adjust: Adjust.getIdfv called");
         }
 
-        public static function getAppTrackingStatus(callback:Function):void {
-            trace("Adjust: Adjust.getAppTrackingStatus called");
+        public static function getAppTrackingAuthorizationStatus(callback:Function):void {
+            trace("Adjust: Adjust.getAppTrackingAuthorizationStatus called");
         }
 
         public static function requestAppTrackingAuthorization(callback:Function):void {
             trace("Adjust: Adjust.requestAppTrackingAuthorization called");
+        }
+
+        public static function updateSkanConversionValue(
+            conversionValue:int,
+            coarseValue:String,
+            lockWindow:Boolean,
+            callback:Function):void {
+            trace("Adjust: Adjust.updateSkanConversionValue called");
         }
 
         // android only
