@@ -11,6 +11,8 @@ package {
     import com.adjust.sdk.AdjustAttribution;
     import com.adjust.sdk.AdjustAdRevenue;
     import com.adjust.sdk.AdjustDeeplink;
+    import com.adjust.sdk.AdjustStoreInfo;
+    import com.adjust.sdk.AdjustRemoteTrigger;
     import com.adjust.sdk.AdjustThirdPartySharing;
     import com.adjust.sdk.AdjustAppStorePurchase;
     import com.adjust.sdk.AdjustPlayStorePurchase;
@@ -121,6 +123,19 @@ package {
                 case "verifyPurchase" : this.verifyPurchase(command.params); break;
                 case "trackSubscription" : this.trackSubscription(command.params); break;
                 case "verifyTrack" : this.verifyTrack(command.params); break;
+                case "attributionGetterWithTimeout" : this.attributionGetterWithTimeout(command.params); break;
+                case "adidGetter" : this.adidGetter(command.params); break;
+                case "adidGetterWithTimeout" : this.adidGetterWithTimeout(command.params); break;
+                case "tpsSettingsGetter" : this.thirdPartySharingSettingsGetter(command.params); break;
+                case "sdkVersionGetter" : this.sdkVersionGetter(command.params); break;
+                case "googleAdIdGetter" : this.googleAdIdGetter(command.params); break;
+                case "amazonAdIdGetter" : this.amazonAdIdGetter(command.params); break;
+                case "idfaGetter" : this.idfaGetter(command.params); break;
+                case "idfvGetter" : this.idfvGetter(command.params); break;
+                case "endFirstSessionDelay" : this.endFirstSessionDelay(command.params); break;
+                case "coppaComplianceInDelay" : this.coppaComplianceInDelay(command.params); break;
+                case "playStoreKidsComplianceInDelay" : this.playStoreKidsComplianceInDelay(command.params); break;
+                case "externalDeviceIdInDelay" : this.externalDeviceIdInDelay(command.params); break;
             }
 
             this.nextToSendCounter++;
@@ -306,6 +321,71 @@ package {
                     adjustConfig.enablePlayStoreKidsCompliance();
                 }
             }
+            if (params["allowIdfvReading"] != null) {
+                if (getFirstParameterValue(params, "allowIdfvReading") != "true") {
+                    adjustConfig.disableIdfvReading();
+                }
+            }
+            if (params["deviceIdsReadingEnabled"] != null) {
+                if (getFirstParameterValue(params, "deviceIdsReadingEnabled") != "true") {
+                    adjustConfig.disableDeviceIdsReading();
+                }
+            } else if (params["allowDeviceIdsReading"] != null) {
+                if (getFirstParameterValue(params, "allowDeviceIdsReading") != "true") {
+                    adjustConfig.disableDeviceIdsReading();
+                }
+            }
+            if (params["googleAdIdReadingEnabled"] != null) {
+                if (getFirstParameterValue(params, "googleAdIdReadingEnabled") != "true") {
+                    adjustConfig.disableGoogleAdIdReading();
+                }
+            }
+            if (params["androidIdReadingEnabled"] != null) {
+                if (getFirstParameterValue(params, "androidIdReadingEnabled") != "true") {
+                    adjustConfig.disableAndroidIdReading();
+                }
+            }
+            if (params["appSetIdReadingEnabled"] != null) {
+                if (getFirstParameterValue(params, "appSetIdReadingEnabled") != "true") {
+                    adjustConfig.disableAppSetIdReading();
+                }
+            } else if (params["allowAppSetIdReading"] != null) {
+                if (getFirstParameterValue(params, "allowAppSetIdReading") != "true") {
+                    adjustConfig.disableAppSetIdReading();
+                }
+            }
+            if (params["fbIdReadingEnabled"] != null) {
+                if (getFirstParameterValue(params, "fbIdReadingEnabled") != "true") {
+                    adjustConfig.disableFbIdReading();
+                }
+            }
+            if (params["fireAdIdReadingEnabled"] != null) {
+                if (getFirstParameterValue(params, "fireAdIdReadingEnabled") != "true") {
+                    adjustConfig.disableFireAdIdReading();
+                }
+            }
+            if (params["deviceIdsFromPluginsReadingEnabled"] != null) {
+                if (getFirstParameterValue(params, "deviceIdsFromPluginsReadingEnabled") != "true") {
+                    adjustConfig.disableDeviceIdsFromPluginsReading();
+                }
+            }
+            if (params["allowAttUsage"] != null) {
+                if (getFirstParameterValue(params, "allowAttUsage") != "true") {
+                    adjustConfig.disableAppTrackingTransparencyUsage();
+                }
+            }
+            if (params["firstSessionDelayEnabled"] != null) {
+                if (getFirstParameterValue(params, "firstSessionDelayEnabled") == "true") {
+                    adjustConfig.enableFirstSessionDelay();
+                }
+            }
+            if (params["storeName"] != null) {
+                var storeInfo:AdjustStoreInfo = new AdjustStoreInfo(getFirstParameterValue(params, "storeName"));
+                if (params["storeAppId"] != null) {
+                    storeInfo.setStoreAppId(getFirstParameterValue(params, "storeAppId"));
+                }
+                adjustConfig.setStoreInfo(storeInfo);
+            }
             if (params["attributionCallbackSendAll"] != null) {
                 adjustConfig.setAttributionCallback(function (attribution:AdjustAttribution):void {
                     AdjustTest.addInfoToSend("tracker_token", attribution.getTrackerToken());
@@ -321,6 +401,7 @@ package {
                         isNaN(attribution.getCostAmount()) ? null : attribution.getCostAmount().toString());
                     AdjustTest.addInfoToSend("cost_currency", attribution.getCostCurrency());
                     AdjustTest.addInfoToSend("fb_install_referrer", attribution.getFbInstallReferrer());
+                    AdjustTest.addInfoToSend("json_response", removeJsonKey(attribution.getJsonResponse(), "fb_install_referrer"));
                     AdjustTest.sendInfoToServer(AdjustCommandExecutor.extraPath);
                 });
             }
@@ -383,6 +464,21 @@ package {
                     AdjustTest.addInfoToSend("coarse_value", skanUpdatedData["coarseValue"]);
                     AdjustTest.addInfoToSend("lock_window", skanUpdatedData["lockWindow"].toString());
                     AdjustTest.addInfoToSend("error", skanUpdatedData["error"]);
+                    AdjustTest.sendInfoToServer(AdjustCommandExecutor.extraPath);
+                });
+            }
+            if (params["remoteTriggerCallback"] != null) {
+                adjustConfig.setRemoteTriggerCallback(function (remoteTrigger:AdjustRemoteTrigger):void {
+                    AdjustTest.addInfoToSend("label", remoteTrigger.getLabel());
+                    AdjustTest.addInfoToSend("payload", remoteTrigger.getPayloadJson());
+                    AdjustTest.sendInfoToServer(AdjustCommandExecutor.extraPath);
+                });
+            }
+            if (params["thirdPartySharingSettingsChangedCallbackSendAll"] != null) {
+                adjustConfig.setThirdPartySharingSettingsChangedCallback(function (settings:String):void {
+                    if (settings != null) {
+                        AdjustTest.addInfoToSend("third_party_sharing_settings", settings);
+                    }
                     AdjustTest.sendInfoToServer(AdjustCommandExecutor.extraPath);
                 });
             }
@@ -554,6 +650,9 @@ package {
         private function openDeeplink(params:Object):void {
             var deeplink:String = getFirstParameterValue(params, "deeplink");
             var adjustDeeplink:AdjustDeeplink = new AdjustDeeplink(deeplink);
+            if (params["referrer"] != null) {
+                adjustDeeplink.setReferrer(getFirstParameterValue(params, "referrer"));
+            }
             Adjust.processDeeplink(adjustDeeplink);
         }
 
@@ -650,7 +749,9 @@ package {
         }
 
         private function attributionGetter(params:Object):void {
+            var testCallbackId:String = getFirstParameterValue(params, "testCallbackId");
             Adjust.getAttribution(function (attribution:AdjustAttribution):void {
+                addTestCallbackId(testCallbackId);
                 AdjustTest.addInfoToSend("tracker_token", attribution.getTrackerToken());
                 AdjustTest.addInfoToSend("tracker_name", attribution.getTrackerName());
                 AdjustTest.addInfoToSend("network", attribution.getNetwork());
@@ -664,13 +765,16 @@ package {
                     isNaN(attribution.getCostAmount()) ? null : attribution.getCostAmount().toString());
                 AdjustTest.addInfoToSend("cost_currency", attribution.getCostCurrency());
                 AdjustTest.addInfoToSend("fb_install_referrer", attribution.getFbInstallReferrer());
+                AdjustTest.addInfoToSend("json_response", removeJsonKey(attribution.getJsonResponse(), "fb_install_referrer"));
                 AdjustTest.sendInfoToServer(AdjustCommandExecutor.extraPath);
             });
         }
 
         private function getLastDeeplink(params:Object):void {
+            var testCallbackId:String = getFirstParameterValue(params, "testCallbackId");
             Adjust.getLastDeeplink(function (lastDeeplink:String):void {
-                AdjustTest.addInfoToSend("last_deeplink", lastDeeplink);
+                AdjustTest.addInfoToSend("last_deeplink", lastDeeplink != null ? lastDeeplink : "");
+                addTestCallbackId(testCallbackId);
                 AdjustTest.sendInfoToServer(AdjustCommandExecutor.extraPath);
             });
         }
@@ -678,6 +782,9 @@ package {
         private function processDeeplink(params:Object):void {
             var deeplink:String = getFirstParameterValue(params, "deeplink");
             var adjustDeeplink:AdjustDeeplink = new AdjustDeeplink(deeplink);
+            if (params["referrer"] != null) {
+                adjustDeeplink.setReferrer(getFirstParameterValue(params, "referrer"));
+            }
             Adjust.processAndResolveDeeplink(adjustDeeplink, function (resolvedLink:String):void {
                 AdjustTest.addInfoToSend("resolved_link", resolvedLink);
                 AdjustTest.sendInfoToServer(AdjustCommandExecutor.extraPath);
@@ -699,7 +806,7 @@ package {
                 purchaseToken = getFirstParameterValue(params, "purchaseToken");
             }
 
-            if (transactionId != null) {
+            if (isIos()) {
                 // ios
                 var appStorePurchase:AdjustAppStorePurchase = new AdjustAppStorePurchase(productId, transactionId);
                 Adjust.verifyAppStorePurchase(appStorePurchase, function (verificationResult:AdjustPurchaseVerificationResult):void {
@@ -767,7 +874,7 @@ package {
                 purchaseTime = getFirstParameterValue(params, "transactionDate");
             }
 
-            if (salesRegion != null) {
+            if (isIos()) {
                 // ios
                 var appStoreSubscription:AdjustAppStoreSubscription = new AdjustAppStoreSubscription(
                     price,
@@ -830,15 +937,178 @@ package {
                 eventNumber = parseInt(eventName.substr(eventName.length - 1));
             }
             var adjustEvent:AdjustEvent = this.savedEvents[eventNumber];
-            Adjust.verifyAndTrackPlayStorePurchase(
-            // Adjust.verifyAndTrackAppStorePurchase(
-                adjustEvent,
-                function (verificationResult:AdjustPurchaseVerificationResult):void {
-                AdjustTest.addInfoToSend("verification_status", verificationResult.getVerificationStatus());
-                AdjustTest.addInfoToSend("message", verificationResult.getMessage());
-                AdjustTest.addInfoToSend("code", verificationResult.getCode().toString());
+
+            if (isIos()) {
+                Adjust.verifyAndTrackAppStorePurchase(
+                    adjustEvent,
+                    function (verificationResult:AdjustPurchaseVerificationResult):void {
+                    AdjustTest.addInfoToSend("verification_status", verificationResult.getVerificationStatus());
+                    AdjustTest.addInfoToSend("message", verificationResult.getMessage());
+                    AdjustTest.addInfoToSend("code", verificationResult.getCode().toString());
+                    AdjustTest.sendInfoToServer(AdjustCommandExecutor.extraPath);
+                });
+            } else {
+                Adjust.verifyAndTrackPlayStorePurchase(
+                    adjustEvent,
+                    function (verificationResult:AdjustPurchaseVerificationResult):void {
+                    AdjustTest.addInfoToSend("verification_status", verificationResult.getVerificationStatus());
+                    AdjustTest.addInfoToSend("message", verificationResult.getMessage());
+                    AdjustTest.addInfoToSend("code", verificationResult.getCode().toString());
+                    AdjustTest.sendInfoToServer(AdjustCommandExecutor.extraPath);
+                });
+            }
+            delete this.savedEvents[eventNumber];
+        }
+
+        private function attributionGetterWithTimeout(params:Object):void {
+            var timeout:int = parseInt(getFirstParameterValue(params, "timeout"));
+            var testCallbackId:String = getFirstParameterValue(params, "testCallbackId");
+            Adjust.getAttributionWithTimeout(timeout, function (attribution:AdjustAttribution):void {
+                addTestCallbackId(testCallbackId);
+                if (attribution == null) {
+                    addNullInfo("attribution");
+                } else {
+                    AdjustTest.addInfoToSend("tracker_token", attribution.getTrackerToken());
+                    AdjustTest.addInfoToSend("tracker_name", attribution.getTrackerName());
+                    AdjustTest.addInfoToSend("network", attribution.getNetwork());
+                    AdjustTest.addInfoToSend("campaign", attribution.getCampaign());
+                    AdjustTest.addInfoToSend("adgroup", attribution.getAdgroup());
+                    AdjustTest.addInfoToSend("creative", attribution.getCreative());
+                    AdjustTest.addInfoToSend("click_label", attribution.getClickLabel());
+                    AdjustTest.addInfoToSend("cost_type", attribution.getCostType());
+                    AdjustTest.addInfoToSend(
+                        "cost_amount",
+                        isNaN(attribution.getCostAmount()) ? null : attribution.getCostAmount().toString());
+                    AdjustTest.addInfoToSend("cost_currency", attribution.getCostCurrency());
+                    AdjustTest.addInfoToSend("fb_install_referrer", attribution.getFbInstallReferrer());
+                    AdjustTest.addInfoToSend("json_response", removeJsonKey(attribution.getJsonResponse(), "fb_install_referrer"));
+                }
                 AdjustTest.sendInfoToServer(AdjustCommandExecutor.extraPath);
             });
+        }
+
+        private function adidGetter(params:Object):void {
+            var testCallbackId:String = getFirstParameterValue(params, "testCallbackId");
+            Adjust.getAdid(function (value:String):void {
+                AdjustTest.addInfoToSend("adid", value != null ? value : "");
+                addTestCallbackId(testCallbackId);
+                AdjustTest.sendInfoToServer(AdjustCommandExecutor.extraPath);
+            });
+        }
+
+        private function adidGetterWithTimeout(params:Object):void {
+            var timeout:int = parseInt(getFirstParameterValue(params, "timeout"));
+            var testCallbackId:String = getFirstParameterValue(params, "testCallbackId");
+            Adjust.getAdidWithTimeout(timeout, function (adid:String):void {
+                if (adid != null) {
+                    AdjustTest.addInfoToSend("adid", adid);
+                } else {
+                    addNullInfo("adid");
+                }
+                addTestCallbackId(testCallbackId);
+                AdjustTest.sendInfoToServer(AdjustCommandExecutor.extraPath);
+            });
+        }
+
+        private function thirdPartySharingSettingsGetter(params:Object):void {
+            var timeout:int = parseInt(getFirstParameterValue(params, "timeout"));
+            var testCallbackId:String = getFirstParameterValue(params, "testCallbackId");
+            Adjust.getThirdPartySharingSettingsWithTimeout(timeout, function (settings:String):void {
+                if (settings != null) {
+                    AdjustTest.addInfoToSend("third_party_sharing", settings);
+                } else if (isIos()) {
+                    AdjustTest.addInfoToSend("third_party_sharing", "nil");
+                }
+                addTestCallbackId(testCallbackId);
+                AdjustTest.sendInfoToServer(AdjustCommandExecutor.extraPath);
+            });
+        }
+
+        private function sdkVersionGetter(params:Object):void {
+            var testCallbackId:String = getFirstParameterValue(params, "testCallbackId");
+            Adjust.getSdkVersion(function (value:String):void {
+                AdjustTest.addInfoToSend("sdk_version", value != null ? value : "");
+                addTestCallbackId(testCallbackId);
+                AdjustTest.sendInfoToServer(AdjustCommandExecutor.extraPath);
+            });
+        }
+
+        private function googleAdIdGetter(params:Object):void {
+            var testCallbackId:String = getFirstParameterValue(params, "testCallbackId");
+            Adjust.getGoogleAdId(function (value:String):void {
+                AdjustTest.addInfoToSend("gps_adid", value != null ? value : "");
+                addTestCallbackId(testCallbackId);
+                AdjustTest.sendInfoToServer(AdjustCommandExecutor.extraPath);
+            });
+        }
+
+        private function amazonAdIdGetter(params:Object):void {
+            var testCallbackId:String = getFirstParameterValue(params, "testCallbackId");
+            Adjust.getAmazonAdId(function (value:String):void {
+                AdjustTest.addInfoToSend("fire_adid", value != null ? value : "");
+                addTestCallbackId(testCallbackId);
+                AdjustTest.sendInfoToServer(AdjustCommandExecutor.extraPath);
+            });
+        }
+
+        private function idfaGetter(params:Object):void {
+            var testCallbackId:String = getFirstParameterValue(params, "testCallbackId");
+            Adjust.getIdfa(function (value:String):void {
+                AdjustTest.addInfoToSend("idfa", value != null ? value : "");
+                addTestCallbackId(testCallbackId);
+                AdjustTest.sendInfoToServer(AdjustCommandExecutor.extraPath);
+            });
+        }
+
+        private function idfvGetter(params:Object):void {
+            var testCallbackId:String = getFirstParameterValue(params, "testCallbackId");
+            Adjust.getIdfv(function (value:String):void {
+                AdjustTest.addInfoToSend("idfv", value != null ? value : "");
+                addTestCallbackId(testCallbackId);
+                AdjustTest.sendInfoToServer(AdjustCommandExecutor.extraPath);
+            });
+        }
+
+        private function endFirstSessionDelay(params:Object):void {
+            Adjust.endFirstSessionDelay();
+        }
+
+        private function coppaComplianceInDelay(params:Object):void {
+            if (getFirstParameterValue(params, "isEnabled") == "true") {
+                Adjust.enableCoppaComplianceInDelay();
+            } else {
+                Adjust.disableCoppaComplianceInDelay();
+            }
+        }
+
+        private function playStoreKidsComplianceInDelay(params:Object):void {
+            if (getFirstParameterValue(params, "isEnabled") == "true") {
+                Adjust.enablePlayStoreKidsComplianceInDelay();
+            } else {
+                Adjust.disablePlayStoreKidsComplianceInDelay();
+            }
+        }
+
+        private function externalDeviceIdInDelay(params:Object):void {
+            Adjust.setExternalDeviceIdInDelay(getFirstParameterValue(params, "externalDeviceId"));
+        }
+
+        private static function isIos():Boolean {
+            return Main.isIos;
+        }
+
+        private static function addNullInfo(key:String):void {
+            if (isIos()) {
+                AdjustTest.addInfoToSend(key, "nil");
+            } else {
+                AdjustTest.addNullInfoToSend(key);
+            }
+        }
+
+        private static function addTestCallbackId(testCallbackId:String):void {
+            if (testCallbackId != null) {
+                AdjustTest.addInfoToSend("test_callback_id", testCallbackId);
+            }
         }
 
         private function getValueFromKey(params:Object, key:String):Array {
@@ -856,6 +1126,22 @@ package {
                 }
             }
             return null;
+        }
+
+        public static function removeJsonKey(jsonString:String, keyToRemove:String):String {
+            if (!isIos()) {
+                return jsonString;
+            }
+
+            try {
+                var jsonObject:Object = JSON.parse(jsonString);
+                if (jsonObject.hasOwnProperty(keyToRemove)) {
+                    delete jsonObject[keyToRemove];
+                }
+                return JSON.stringify(jsonObject);
+            } catch (e:Error) {
+                return jsonString;
+            }
         }
     }
 }

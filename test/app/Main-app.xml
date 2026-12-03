@@ -20,7 +20,7 @@
     <InfoAdditions>
       <![CDATA[
       <key>MinimumOSVersion</key>
-      <string>12.0</string>
+      <string>15.0</string>
       <key>CFBundleURLTypes</key>
       <array>
         <dict>
@@ -41,6 +41,7 @@
       <![CDATA[ 
       <manifest android:installLocation="auto">
         <uses-permission android:name="android.permission.INTERNET"/>
+        <uses-permission android:name="com.google.android.gms.permission.AD_ID"/>
         <application>
           <activity>
             <intent-filter>
@@ -54,6 +55,10 @@
               <category android:name="android.intent.category.BROWSABLE" />
             </intent-filter>
           </activity>
+          <provider
+            android:name="com.adjust.sdk.SystemLifecycleContentProvider"
+            android:authorities="air.com.adjust.examples.adjust-lifecycle-provider"
+            android:exported="false" />
 
           <!-- Comment this if you don't want to use Google Play Services -->
           <!-- <meta-data

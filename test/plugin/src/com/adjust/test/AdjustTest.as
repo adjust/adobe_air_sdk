@@ -34,6 +34,10 @@ package com.adjust.test {
             }
         }
 
+        public static function addNullInfoToSend(key:String):void {
+            getExtensionContext().call("addInfoToSend", key, "null");
+        }
+
         public static function sendInfoToServer(basePath:String):void {
             trace("[AdjustTest]: 'sendInfoToServer' invoked!");
             trace("[AdjustTest]: 'basePath' = " + basePath);
