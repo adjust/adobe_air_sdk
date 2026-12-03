@@ -11,6 +11,7 @@ package com.adjust.sdk {
         private var costAmount:Number;
         private var costCurrency:String;
         private var fbInstallReferrer:String;
+        private var jsonResponse:String;
 
         public function AdjustAttribution(
             trackerToken:String,
@@ -23,7 +24,8 @@ package com.adjust.sdk {
             costType:String,
             costAmount:Number,
             costCurrency:String,
-            fbInstallReferrer:String) {
+            fbInstallReferrer:String,
+            jsonResponse:String) {
             this.trackerToken = trackerToken;
             this.trackerName = trackerName;
             this.campaign = campaign;
@@ -35,6 +37,7 @@ package com.adjust.sdk {
             this.costAmount = costAmount;
             this.costCurrency = costCurrency;
             this.fbInstallReferrer = fbInstallReferrer;
+            this.jsonResponse = jsonResponse;
         }
 
         // getters
@@ -81,6 +84,10 @@ package com.adjust.sdk {
 
         public function getFbInstallReferrer():String {
             return this.fbInstallReferrer;
+        }
+
+        public function getJsonResponse():String {
+            return this.jsonResponse;
         }
     }
 }

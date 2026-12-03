@@ -39,6 +39,13 @@ public class AdjustContext extends FREContext {
     public static String GetAttribution = "getAttribution";
     public static String GetSdkVersion = "getSdkVersion";
     public static String GetLastDeeplink = "getLastDeeplink";
+    public static String GetAdidWithTimeout = "getAdidWithTimeout";
+    public static String GetAttributionWithTimeout = "getAttributionWithTimeout";
+    public static String GetThirdPartySharingSettingsWithTimeout = "getThirdPartySharingSettingsWithTimeout";
+    public static String EndFirstSessionDelay = "endFirstSessionDelay";
+    public static String EnableCoppaComplianceInDelay = "enableCoppaComplianceInDelay";
+    public static String DisableCoppaComplianceInDelay = "disableCoppaComplianceInDelay";
+    public static String SetExternalDeviceIdInDelay = "setExternalDeviceIdInDelay";
     // ios methods
     public static String TrackAppStoreSubscription = "trackAppStoreSubscription";
     public static String VerifyAppStorePurchase = "verifyAppStorePurchase";
@@ -54,6 +61,8 @@ public class AdjustContext extends FREContext {
     public static String VerifyAndTrackPlayStorePurchase = "verifyAndTrackPlayStorePurchase";
     public static String GetGoogleAdId = "getGoogleAdId";
     public static String GetAmazonAdId = "getAmazonAdId";
+    public static String EnablePlayStoreKidsComplianceInDelay = "enablePlayStoreKidsComplianceInDelay";
+    public static String DisablePlayStoreKidsComplianceInDelay = "disablePlayStoreKidsComplianceInDelay";
     // test methods
     public static String OnResume = "onResume";
     public static String OnPause = "onPause";
@@ -89,6 +98,13 @@ public class AdjustContext extends FREContext {
         functions.put(AdjustContext.GetAttribution, new AdjustFunction(AdjustContext.GetAttribution));
         functions.put(AdjustContext.GetSdkVersion, new AdjustFunction(AdjustContext.GetSdkVersion));
         functions.put(AdjustContext.GetLastDeeplink, new AdjustFunction(AdjustContext.GetLastDeeplink));
+        functions.put(AdjustContext.GetAdidWithTimeout, new AdjustFunction(AdjustContext.GetAdidWithTimeout));
+        functions.put(AdjustContext.GetAttributionWithTimeout, new AdjustFunction(AdjustContext.GetAttributionWithTimeout));
+        functions.put(AdjustContext.GetThirdPartySharingSettingsWithTimeout, new AdjustFunction(AdjustContext.GetThirdPartySharingSettingsWithTimeout));
+        functions.put(AdjustContext.EndFirstSessionDelay, new AdjustFunction(AdjustContext.EndFirstSessionDelay));
+        functions.put(AdjustContext.EnableCoppaComplianceInDelay, new AdjustFunction(AdjustContext.EnableCoppaComplianceInDelay));
+        functions.put(AdjustContext.DisableCoppaComplianceInDelay, new AdjustFunction(AdjustContext.DisableCoppaComplianceInDelay));
+        functions.put(AdjustContext.SetExternalDeviceIdInDelay, new AdjustFunction(AdjustContext.SetExternalDeviceIdInDelay));
         // ios only methods
         functions.put(AdjustContext.TrackAppStoreSubscription, new AdjustFunction(AdjustContext.TrackAppStoreSubscription));
         functions.put(AdjustContext.VerifyAppStorePurchase, new AdjustFunction(AdjustContext.VerifyAppStorePurchase));
@@ -104,6 +120,8 @@ public class AdjustContext extends FREContext {
         functions.put(AdjustContext.VerifyAndTrackPlayStorePurchase, new AdjustFunction(AdjustContext.VerifyAndTrackPlayStorePurchase));
         functions.put(AdjustContext.GetGoogleAdId, new AdjustFunction(AdjustContext.GetGoogleAdId));
         functions.put(AdjustContext.GetAmazonAdId, new AdjustFunction(AdjustContext.GetAmazonAdId));
+        functions.put(AdjustContext.EnablePlayStoreKidsComplianceInDelay, new AdjustFunction(AdjustContext.EnablePlayStoreKidsComplianceInDelay));
+        functions.put(AdjustContext.DisablePlayStoreKidsComplianceInDelay, new AdjustFunction(AdjustContext.DisablePlayStoreKidsComplianceInDelay));
         // test only methods
         functions.put(AdjustContext.OnResume, new AdjustFunction(AdjustContext.OnResume));
         functions.put(AdjustContext.OnPause, new AdjustFunction(AdjustContext.OnPause));

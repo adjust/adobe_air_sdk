@@ -23,6 +23,8 @@ static AdjustSdkDelegate *defaultInstance = nil;
                            sessionFailureCallback:(BOOL)swizzleSessionFailureCallback
                          deferredDeeplinkCallback:(BOOL)swizzleDeferredDeeplinkCallback
                               skanUpdatedCallback:(BOOL)swizzleSkanUpdatedCallback
+                            remoteTriggerCallback:(BOOL)swizzleRemoteTriggerCallback
+         thirdPartySharingSettingsChangedCallback:(BOOL)swizzleThirdPartySharingSettingsChangedCallback
                      shouldLaunchDeferredDeeplink:(BOOL)shouldLaunchDeferredDeeplink
                                     withFREContext:(FREContext *)freContext {
     dispatch_once(&onceToken, ^{
@@ -57,6 +59,14 @@ static AdjustSdkDelegate *defaultInstance = nil;
             [defaultInstance swizzleCallbackMethod:@selector(adjustSkanUpdatedWithConversionData:)
                                   swizzledSelector:@selector(adjustSkanUpdatedWithConversionDataWannabe:)];
         }
+        if (swizzleRemoteTriggerCallback) {
+            [defaultInstance swizzleCallbackMethod:@selector(adjustRemoteTriggerReceived:)
+                                  swizzledSelector:@selector(adjustRemoteTriggerReceivedWannabe:)];
+        }
+        if (swizzleThirdPartySharingSettingsChangedCallback) {
+            [defaultInstance swizzleCallbackMethod:@selector(adjustThirdPartySharingSettingsChanged:)
+                                  swizzledSelector:@selector(adjustThirdPartySharingSettingsChangedWannabe:)];
+        }
 
         [defaultInstance setShouldLaunchDeferredDeeplink:shouldLaunchDeferredDeeplink];
         [defaultInstance setAdjustFREContext:freContext];
@@ -83,7 +93,10 @@ static AdjustSdkDelegate *defaultInstance = nil;
         return;
     }
 
-    NSString *attributionString = [NSString stringWithFormat:@"%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@",
+    NSData *jsonData = [NSJSONSerialization dataWithJSONObject:attribution.jsonResponse 
+                                                       options:0
+                                                         error:nil];
+    NSString *attributionString = [NSString stringWithFormat:@"%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@__%@==%@",
                                    @"trackerToken", attribution.trackerToken,
                                    @"trackerName", attribution.trackerName,
                                    @"campaign", attribution.campaign,
@@ -93,7 +106,8 @@ static AdjustSdkDelegate *defaultInstance = nil;
                                    @"clickLabel", attribution.clickLabel,
                                    @"costType", attribution.costType,
                                    @"costAmount", attribution.costAmount == nil ? nil : [attribution.costAmount stringValue],
-                                   @"costCurrency", attribution.costCurrency];
+                                   @"costCurrency", attribution.costCurrency,
+                                   @"jsonResponse", [[NSString alloc] initWithData:jsonData encoding:NSUTF8StringEncoding]];
     const char* cResponseData = [attributionString UTF8String];
     FREDispatchStatusEventAsync(*_adjustFREContext,
             (const uint8_t *)"adjust_attributionCallback",
@@ -225,6 +239,33 @@ static AdjustSdkDelegate *defaultInstance = nil;
     const char* cResponseData = [formattedString UTF8String];
     FREDispatchStatusEventAsync(*_adjustFREContext,
             (const uint8_t *)"adjust_skanUpdatedCallback",
+            (const uint8_t *)cResponseData);
+}
+
+- (void)adjustRemoteTriggerReceivedWannabe:(ADJRemoteTrigger *)remoteTrigger {
+    if (remoteTrigger == nil) {
+        return;
+    }
+
+    NSData *payloadData = [NSJSONSerialization dataWithJSONObject:remoteTrigger.payload ?: @{}
+                                                          options:0
+                                                            error:nil];
+    NSString *payloadJson = [[NSString alloc] initWithData:payloadData encoding:NSUTF8StringEncoding];
+    NSDictionary *response = @{@"label": remoteTrigger.label ?: @"", @"payloadJson": payloadJson ?: @"{}"};
+    NSData *responseData = [NSJSONSerialization dataWithJSONObject:response options:0 error:nil];
+    NSString *formattedString = [[NSString alloc] initWithData:responseData encoding:NSUTF8StringEncoding];
+    const char* cResponseData = [formattedString UTF8String];
+    FREDispatchStatusEventAsync(*_adjustFREContext,
+            (const uint8_t *)"adjust_remoteTriggerCallback",
+            (const uint8_t *)cResponseData);
+}
+
+- (void)adjustThirdPartySharingSettingsChangedWannabe:(ADJThirdPartySharingResult *)thirdPartySharingResult {
+    NSString *settings = thirdPartySharingResult.thirdPartySharingSettingsJson;
+    NSString *formattedString = settings != nil ? settings : @"ADJ__NULL";
+    const char* cResponseData = [formattedString UTF8String];
+    FREDispatchStatusEventAsync(*_adjustFREContext,
+            (const uint8_t *)"adjust_thirdPartySharingSettingsChangedCallback",
             (const uint8_t *)cResponseData);
 }
 

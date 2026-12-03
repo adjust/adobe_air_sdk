@@ -15,6 +15,8 @@ package com.adjust.sdk {
         private static var sessionSuccessCallback:Function;
         private static var sessionFailureCallback:Function;
         private static var deferredDeeplinkCallback:Function;
+        private static var remoteTriggerCallback:Function;
+        private static var thirdPartySharingSettingsChangedCallback:Function;
         private static var skanUpdatedCallback:Function;
 
         private static var isEnabledCalback:Function;
@@ -23,6 +25,9 @@ package com.adjust.sdk {
         private static var getSdkVersionCallbak:Function;
         private static var getLastDeeplinkCallback:Function;
         private static var processAndResolveDeeplinkCallback:Function;
+        private static var getAdidWithTimeoutCallback:Function;
+        private static var getAttributionWithTimeoutCallback:Function;
+        private static var getThirdPartySharingSettingsWithTimeoutCallback:Function;
         
         private static var getGoogleAdIdCallback:Function;
         private static var getAmazonAdIdCallback:Function;
@@ -60,6 +65,8 @@ package com.adjust.sdk {
             sessionSuccessCallback = adjustConfig.getSessionSuccessCallback();
             sessionFailureCallback = adjustConfig.getSessionFailureCallback();
             deferredDeeplinkCallback = adjustConfig.getDeferredDeeplinkCallback();
+            remoteTriggerCallback = adjustConfig.getRemoteTriggerCallback();
+            thirdPartySharingSettingsChangedCallback = adjustConfig.getThirdPartySharingSettingsChangedCallback();
             skanUpdatedCallback = adjustConfig.getSkanUpdatedCallback();
 
             getExtensionContext().call("initSdk",
@@ -100,7 +107,23 @@ package com.adjust.sdk {
                 adjustConfig.getIsSkanAttributionEnabled(), // [30]
                 adjustConfig.getAttConsentWaitingInterval() > -1 ?
                     adjustConfig.getAttConsentWaitingInterval() : null, // [31]
-                adjustConfig.getSkanUpdatedCallback() != null); // [32]
+                adjustConfig.getSkanUpdatedCallback() != null, // [32]
+                // common
+                adjustConfig.getIsFirstSessionDelayEnabled(), // [33]
+                adjustConfig.getStoreInfo() != null ? adjustConfig.getStoreInfo().getStoreName() : null, // [34]
+                adjustConfig.getStoreInfo() != null ? adjustConfig.getStoreInfo().getStoreAppId() : null, // [35]
+                adjustConfig.getIsDeviceIdsReadingEnabled(), // [36]
+                adjustConfig.getIsFbIdReadingEnabled(), // [37]
+                adjustConfig.getRemoteTriggerCallback() != null, // [38]
+                adjustConfig.getThirdPartySharingSettingsChangedCallback() != null, // [39]
+                // android only
+                adjustConfig.getIsAppSetIdReadingEnabled(), // [40]
+                adjustConfig.getIsGoogleAdIdReadingEnabled(), // [41]
+                adjustConfig.getIsAndroidIdReadingEnabled(), // [42]
+                adjustConfig.getIsFireAdIdReadingEnabled(), // [43]
+                adjustConfig.getIsDeviceIdsFromPluginsReadingEnabled(), // [44]
+                // ios only
+                adjustConfig.getIsAppTrackingTransparencyUsageEnabled()); // [45]
         }
 
         public static function enable():void {
@@ -206,7 +229,9 @@ package com.adjust.sdk {
                 return;
             }
 
-            getExtensionContext().call("processDeeplink", adjustDeeplink.getDeeplink());
+            getExtensionContext().call("processDeeplink",
+                adjustDeeplink.getDeeplink(), // [0]
+                adjustDeeplink.getReferrer()); // [1]
         }
 
         public static function processAndResolveDeeplink(
@@ -219,7 +244,8 @@ package com.adjust.sdk {
 
             processAndResolveDeeplinkCallback = callback;
             getExtensionContext().call("processAndResolveDeeplink",
-                adjustDeeplink.getDeeplink()); // [0]
+                adjustDeeplink.getDeeplink(), // [0]
+                adjustDeeplink.getReferrer()); // [1]
         }
 
         public static function setPushToken(pushToken:String):void {
@@ -344,6 +370,75 @@ package com.adjust.sdk {
             getExtensionContext().addEventListener(StatusEvent.STATUS, extensionResponseDelegate);
             getLastDeeplinkCallback = callback;
             getExtensionContext().call("getLastDeeplink");
+        }
+
+        public static function getAdidWithTimeout(timeoutMs:int, callback:Function):void {
+            if (!getExtensionContext()) {
+                trace(errorMessage);
+                return;
+            }
+
+            getExtensionContext().addEventListener(StatusEvent.STATUS, extensionResponseDelegate);
+            getAdidWithTimeoutCallback = callback;
+            getExtensionContext().call("getAdidWithTimeout", timeoutMs);
+        }
+
+        public static function getAttributionWithTimeout(timeoutMs:int, callback:Function):void {
+            if (!getExtensionContext()) {
+                trace(errorMessage);
+                return;
+            }
+
+            getExtensionContext().addEventListener(StatusEvent.STATUS, extensionResponseDelegate);
+            getAttributionWithTimeoutCallback = callback;
+            getExtensionContext().call("getAttributionWithTimeout", timeoutMs);
+        }
+
+        public static function getThirdPartySharingSettingsWithTimeout(timeoutMs:int, callback:Function):void {
+            if (!getExtensionContext()) {
+                trace(errorMessage);
+                return;
+            }
+
+            getExtensionContext().addEventListener(StatusEvent.STATUS, extensionResponseDelegate);
+            getThirdPartySharingSettingsWithTimeoutCallback = callback;
+            getExtensionContext().call("getThirdPartySharingSettingsWithTimeout", timeoutMs);
+        }
+
+        public static function endFirstSessionDelay():void {
+            if (!getExtensionContext()) {
+                trace(errorMessage);
+                return;
+            }
+
+            getExtensionContext().call("endFirstSessionDelay");
+        }
+
+        public static function enableCoppaComplianceInDelay():void {
+            if (!getExtensionContext()) {
+                trace(errorMessage);
+                return;
+            }
+
+            getExtensionContext().call("enableCoppaComplianceInDelay");
+        }
+
+        public static function disableCoppaComplianceInDelay():void {
+            if (!getExtensionContext()) {
+                trace(errorMessage);
+                return;
+            }
+
+            getExtensionContext().call("disableCoppaComplianceInDelay");
+        }
+
+        public static function setExternalDeviceIdInDelay(externalDeviceId:String):void {
+            if (!getExtensionContext()) {
+                trace(errorMessage);
+                return;
+            }
+
+            getExtensionContext().call("setExternalDeviceIdInDelay", externalDeviceId);
         }
 
         // ios only
@@ -547,6 +642,24 @@ package com.adjust.sdk {
             getExtensionContext().call("getAmazonAdId");
         }
 
+        public static function enablePlayStoreKidsComplianceInDelay():void {
+            if (!getExtensionContext()) {
+                trace(errorMessage);
+                return;
+            }
+
+            getExtensionContext().call("enablePlayStoreKidsComplianceInDelay");
+        }
+
+        public static function disablePlayStoreKidsComplianceInDelay():void {
+            if (!getExtensionContext()) {
+                trace(errorMessage);
+                return;
+            }
+
+            getExtensionContext().call("disablePlayStoreKidsComplianceInDelay");
+        }
+
         // testing only
 
         public static function onResume():void {
@@ -585,6 +698,8 @@ package com.adjust.sdk {
             sessionSuccessCallback = null;
             sessionFailureCallback = null;
             deferredDeeplinkCallback = null;
+            remoteTriggerCallback = null;
+            thirdPartySharingSettingsChangedCallback = null;
             skanUpdatedCallback = null;
 
             isEnabledCalback = null;
@@ -593,6 +708,9 @@ package com.adjust.sdk {
             getSdkVersionCallbak = null;
             getLastDeeplinkCallback = null;
             processAndResolveDeeplinkCallback = null;
+            getAdidWithTimeoutCallback = null;
+            getAttributionWithTimeoutCallback = null;
+            getThirdPartySharingSettingsWithTimeoutCallback = null;
         
             getGoogleAdIdCallback = null;
             getAmazonAdIdCallback = null;
@@ -741,6 +859,33 @@ package com.adjust.sdk {
                     error = null;
                 }
                 updateSkanConversionValueCallback(error);
+            } else if (statusEvent.code == "adjust_getAdidWithTimeout") {
+                var adidWithTimeout:String = statusEvent.level;
+                if (adidWithTimeout == "ADJ__NULL") {
+                    adidWithTimeout = null;
+                }
+                getAdidWithTimeoutCallback(adidWithTimeout);
+            } else if (statusEvent.code == "adjust_getAttributionWithTimeout") {
+                var attributionWithTimeout:AdjustAttribution = null;
+                if (statusEvent.level != "ADJ__NULL") {
+                    attributionWithTimeout = getAttributionFromResponse(statusEvent.level);
+                }
+                getAttributionWithTimeoutCallback(attributionWithTimeout);
+            } else if (statusEvent.code == "adjust_getThirdPartySharingSettingsWithTimeout") {
+                var thirdPartySharingSettings:String = statusEvent.level;
+                if (thirdPartySharingSettings == "ADJ__NULL") {
+                    thirdPartySharingSettings = null;
+                }
+                getThirdPartySharingSettingsWithTimeoutCallback(thirdPartySharingSettings);
+            } else if (statusEvent.code == "adjust_remoteTriggerCallback") {
+                var remoteTrigger:Object = JSON.parse(statusEvent.level);
+                remoteTriggerCallback(new AdjustRemoteTrigger(remoteTrigger.label, remoteTrigger.payloadJson));
+            } else if (statusEvent.code == "adjust_thirdPartySharingSettingsChangedCallback") {
+                var changedThirdPartySharingSettings:String = statusEvent.level;
+                if (changedThirdPartySharingSettings == "ADJ__NULL") {
+                    changedThirdPartySharingSettings = null;
+                }
+                thirdPartySharingSettingsChangedCallback(changedThirdPartySharingSettings);
             }
         }
 
@@ -886,6 +1031,7 @@ package com.adjust.sdk {
             var costAmount:Number;
             var costCurrency:String;
             var fbInstallReferrer:String;
+            var jsonResponse:String;
             var parts:Array = response.split("__");
 
             for (var i:int = 0; i < parts.length; i++) {
@@ -915,6 +1061,8 @@ package com.adjust.sdk {
                     costCurrency = value;
                 } else if (key == "fbInstallReferrer") {
                     fbInstallReferrer = value;
+                } else if (key == "jsonResponse") {
+                    jsonResponse = value;
                 }
             }
 
@@ -929,7 +1077,8 @@ package com.adjust.sdk {
                 costType,
                 costAmount,
                 costCurrency,
-                fbInstallReferrer);
+                fbInstallReferrer,
+                jsonResponse);
         }
 
         private static function getPurchaseVerificationResultFromResponse(response:String):AdjustPurchaseVerificationResult {
