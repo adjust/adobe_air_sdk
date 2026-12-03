@@ -40,6 +40,7 @@
       <![CDATA[ 
       <manifest android:installLocation="auto">
         <uses-permission android:name="android.permission.INTERNET"/>
+        <uses-permission android:name="com.google.android.gms.permission.AD_ID"/>
         <application>
           <activity>
             <intent-filter>
@@ -53,6 +54,10 @@
               <category android:name="android.intent.category.BROWSABLE" />
             </intent-filter>
           </activity>
+          <provider
+            android:name="com.adjust.sdk.SystemLifecycleContentProvider"
+            android:authorities="air.com.adjust.examples.adjust-lifecycle-provider"
+            android:exported="false" />
         </application>
       </manifest>
       ]]> 
