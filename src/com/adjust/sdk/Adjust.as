@@ -435,6 +435,35 @@ package com.adjust.sdk {
             getExtensionContext().call("setExternalDeviceIdInDelay", externalDeviceId);
         }
 
+        public static function setExternalUserId(externalUserId:String):void {
+            if (!getExtensionContext()) {
+                trace(errorMessage);
+                return;
+            }
+
+            getExtensionContext().call("setExternalUserId", externalUserId);
+        }
+
+        public static function getExternalUserId(callback:Function):void {
+            if (!getExtensionContext()) {
+                trace(errorMessage);
+                return;
+            }
+
+            getExtensionContext().addEventListener(StatusEvent.STATUS, extensionResponseDelegate);
+            addGetterCallback("adjust_getExternalUserId", callback);
+            getExtensionContext().call("getExternalUserId");
+        }
+
+        public static function removeExternalUserId():void {
+            if (!getExtensionContext()) {
+                trace(errorMessage);
+                return;
+            }
+
+            getExtensionContext().call("removeExternalUserId");
+        }
+
         // ios only
 
         public static function trackAppStoreSubscription(adjustAppStoreSubscription:AdjustAppStoreSubscription):void {
@@ -766,6 +795,12 @@ package com.adjust.sdk {
                     lastDeeplink = null;
                 }
                 callGetterCallback(statusEvent.code, lastDeeplink);
+            } else if (statusEvent.code == "adjust_getExternalUserId") {
+                var externalUserId:String = statusEvent.level;
+                if (externalUserId == "ADJ__NULL") {
+                    externalUserId = null;
+                }
+                callGetterCallback(statusEvent.code, externalUserId);
             } else if (statusEvent.code == "adjust_getGoogleAdId") {
                 var googleAdId:String = statusEvent.level;
                 if (googleAdId == "ADJ__NULL") {

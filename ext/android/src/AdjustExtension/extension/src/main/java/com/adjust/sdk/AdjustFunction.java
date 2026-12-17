@@ -128,6 +128,15 @@ public class AdjustFunction implements FREFunction,
         if (functionName.equals(AdjustContext.SetExternalDeviceIdInDelay)) {
             return SetExternalDeviceIdInDelay(freObjects);
         }
+        if (functionName.equals(AdjustContext.SetExternalUserId)) {
+            return SetExternalUserId(freContext, freObjects);
+        }
+        if (functionName.equals(AdjustContext.GetExternalUserId)) {
+            return GetExternalUserId(freContext);
+        }
+        if (functionName.equals(AdjustContext.RemoveExternalUserId)) {
+            return RemoveExternalUserId(freContext);
+        }
         // android only methods
         if (functionName.equals(AdjustContext.TrackPlayStoreSubscription)) {
             return TrackPlayStoreSubscription(freObjects);
@@ -1194,6 +1203,41 @@ public class AdjustFunction implements FREFunction,
         } catch (Exception e) {
             Log.e(AdjustExtension.LogTag, "" + e.getMessage());
         }
+
+        return null;
+    }
+
+    private FREObject SetExternalUserId(FREContext freContext, FREObject[] freObjects) {
+        try {
+            String externalUserId = null;
+            if (freObjects[0] != null) {
+                externalUserId = freObjects[0].getAsString();
+            }
+            Adjust.setExternalUserId(externalUserId, freContext.getActivity());
+        } catch (Exception e) {
+            Log.e(AdjustExtension.LogTag, "" + e.getMessage());
+        }
+
+        return null;
+    }
+
+    private FREObject GetExternalUserId(final FREContext freContext) {
+        Adjust.getExternalUserId(
+                freContext.getActivity(),
+                new OnExternalUserIdReadListener() {
+            @Override
+            public void onExternalUserIdRead(String externalUserId) {
+                freContext.dispatchStatusEventAsync(
+                        "adjust_getExternalUserId",
+                        externalUserId != null ? externalUserId : "ADJ__NULL");
+            }
+        });
+
+        return null;
+    }
+
+    private FREObject RemoveExternalUserId(FREContext freContext) {
+        Adjust.removeExternalUserId(freContext.getActivity());
 
         return null;
     }

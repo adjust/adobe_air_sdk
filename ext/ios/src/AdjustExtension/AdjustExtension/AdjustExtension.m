@@ -20,7 +20,7 @@ void AdjustFREContextInitializer(
     FREContext ctx,
     uint32_t* numFunctionsToSet,
     const FRENamedFunction** functionsToSet) {
-    uint32_t numberOfFunctions = 50;
+    uint32_t numberOfFunctions = 53;
 
     *numFunctionsToSet = numberOfFunctions;
 
@@ -79,6 +79,9 @@ void AdjustFREContextInitializer(
     setNamedFunction(&func[47], (const uint8_t*)"setExternalDeviceIdInDelay", &ADJsetExternalDeviceIdInDelay);
     setNamedFunction(&func[48], (const uint8_t*)"enablePlayStoreKidsComplianceInDelay", &ADJenablePlayStoreKidsComplianceInDelay);
     setNamedFunction(&func[49], (const uint8_t*)"disablePlayStoreKidsComplianceInDelay", &ADJdisablePlayStoreKidsComplianceInDelay);
+    setNamedFunction(&func[50], (const uint8_t*)"setExternalUserId", &ADJsetExternalUserId);
+    setNamedFunction(&func[51], (const uint8_t*)"getExternalUserId", &ADJgetExternalUserId);
+    setNamedFunction(&func[52], (const uint8_t*)"removeExternalUserId", &ADJremoveExternalUserId);
 
     *functionsToSet = func;
 }
