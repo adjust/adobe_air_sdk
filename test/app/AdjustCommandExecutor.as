@@ -136,6 +136,9 @@ package {
                 case "coppaComplianceInDelay" : this.coppaComplianceInDelay(command.params); break;
                 case "playStoreKidsComplianceInDelay" : this.playStoreKidsComplianceInDelay(command.params); break;
                 case "externalDeviceIdInDelay" : this.externalDeviceIdInDelay(command.params); break;
+                case "setExternalUserId" : this.setExternalUserId(command.params); break;
+                case "removeExternalUserId" : this.removeExternalUserId(command.params); break;
+                case "externalUserIdGetter" : this.externalUserIdGetter(command.params); break;
             }
 
             this.nextToSendCounter++;
@@ -1091,6 +1094,27 @@ package {
 
         private function externalDeviceIdInDelay(params:Object):void {
             Adjust.setExternalDeviceIdInDelay(getFirstParameterValue(params, "externalDeviceId"));
+        }
+
+        private function setExternalUserId(params:Object):void {
+            Adjust.setExternalUserId(getFirstParameterValue(params, "externalUserId"));
+        }
+
+        private function removeExternalUserId(params:Object):void {
+            Adjust.removeExternalUserId();
+        }
+
+        private function externalUserIdGetter(params:Object):void {
+            var testCallbackId:String = getFirstParameterValue(params, "testCallbackId");
+            Adjust.getExternalUserId(function (externalUserId:String):void {
+                if (externalUserId != null) {
+                    AdjustTest.addInfoToSend("external_user_id", externalUserId);
+                } else {
+                    addNullInfo("external_user_id");
+                }
+                addTestCallbackId(testCallbackId);
+                AdjustTest.sendInfoToServer(AdjustCommandExecutor.extraPath);
+            });
         }
 
         private static function isIos():Boolean {
