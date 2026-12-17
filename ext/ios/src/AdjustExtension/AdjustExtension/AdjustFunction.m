@@ -1038,6 +1038,54 @@ FREObject ADJsetExternalDeviceIdInDelay(FREContext ctx, void* funcData, uint32_t
     return returnValue;
 }
 
+FREObject ADJsetExternalUserId(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]) {
+    if (argc == 1) {
+        NSString *externalUserId = nil;
+        if (argv[0] != nil) {
+            FREGetObjectAsNativeString(argv[0], &externalUserId);
+        }
+        if (externalUserId != nil) {
+            [Adjust setExternalUserId:externalUserId];
+        }
+    } else {
+        NSLog(@"AdjustFunction: Bridge 'setExternalUserId' method triggered with wrong number of arguments");
+    }
+
+    FREObject returnValue;
+    FRENewObjectFromBool(true, &returnValue);
+    return returnValue;
+}
+
+FREObject ADJgetExternalUserId(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]) {
+    if (argc == 0) {
+        [Adjust externalUserIdWithCompletionHandler:^(NSString * _Nullable externalUserId) {
+            NSString *strExternalUserId = externalUserId != nil ? externalUserId : @"ADJ__NULL";
+            const char* cResponseData = [strExternalUserId UTF8String];
+            FREDispatchStatusEventAsync(ctx,
+                    (const uint8_t *)"adjust_getExternalUserId",
+                    (const uint8_t *)cResponseData);
+        }];
+    } else {
+        NSLog(@"AdjustFunction: Bridge 'getExternalUserId' method triggered with wrong number of arguments");
+    }
+
+    FREObject returnValue;
+    FRENewObjectFromBool(true, &returnValue);
+    return returnValue;
+}
+
+FREObject ADJremoveExternalUserId(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]) {
+    if (argc == 0) {
+        [Adjust removeExternalUserId];
+    } else {
+        NSLog(@"AdjustFunction: Bridge 'removeExternalUserId' method triggered with wrong number of arguments");
+    }
+
+    FREObject returnValue;
+    FRENewObjectFromBool(true, &returnValue);
+    return returnValue;
+}
+
 #pragma mark - iOS only methods
 
 FREObject ADJtrackAppStoreSubscription(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]) {

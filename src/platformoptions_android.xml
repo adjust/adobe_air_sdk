@@ -1,7 +1,7 @@
 <platform xmlns="http://ns.adobe.com/air/extension/51.1">
     <gradle>
         <dependencies>
-            <dependency>implementation 'com.adjust.sdk:adjust-android:5.8.1'</dependency>
+            <dependency>implementation 'com.adjust.sdk:adjust-android:5.9.0'</dependency>
         </dependencies>
     </gradle>
 </platform>

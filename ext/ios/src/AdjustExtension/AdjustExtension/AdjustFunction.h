@@ -45,6 +45,9 @@ FREObject ADJendFirstSessionDelay(FREContext ctx, void* funcData, uint32_t argc,
 FREObject ADJenableCoppaComplianceInDelay(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
 FREObject ADJdisableCoppaComplianceInDelay(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
 FREObject ADJsetExternalDeviceIdInDelay(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
+FREObject ADJsetExternalUserId(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
+FREObject ADJgetExternalUserId(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
+FREObject ADJremoveExternalUserId(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
 // ios only
 FREObject ADJtrackAppStoreSubscription(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);
 FREObject ADJverifyAppStorePurchase(FREContext ctx, void* funcData, uint32_t argc, FREObject argv[]);

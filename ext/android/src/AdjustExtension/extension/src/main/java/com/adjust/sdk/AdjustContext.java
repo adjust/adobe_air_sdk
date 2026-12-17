@@ -46,6 +46,9 @@ public class AdjustContext extends FREContext {
     public static String EnableCoppaComplianceInDelay = "enableCoppaComplianceInDelay";
     public static String DisableCoppaComplianceInDelay = "disableCoppaComplianceInDelay";
     public static String SetExternalDeviceIdInDelay = "setExternalDeviceIdInDelay";
+    public static String SetExternalUserId = "setExternalUserId";
+    public static String GetExternalUserId = "getExternalUserId";
+    public static String RemoveExternalUserId = "removeExternalUserId";
     // ios methods
     public static String TrackAppStoreSubscription = "trackAppStoreSubscription";
     public static String VerifyAppStorePurchase = "verifyAppStorePurchase";
@@ -105,6 +108,9 @@ public class AdjustContext extends FREContext {
         functions.put(AdjustContext.EnableCoppaComplianceInDelay, new AdjustFunction(AdjustContext.EnableCoppaComplianceInDelay));
         functions.put(AdjustContext.DisableCoppaComplianceInDelay, new AdjustFunction(AdjustContext.DisableCoppaComplianceInDelay));
         functions.put(AdjustContext.SetExternalDeviceIdInDelay, new AdjustFunction(AdjustContext.SetExternalDeviceIdInDelay));
+        functions.put(AdjustContext.SetExternalUserId, new AdjustFunction(AdjustContext.SetExternalUserId));
+        functions.put(AdjustContext.GetExternalUserId, new AdjustFunction(AdjustContext.GetExternalUserId));
+        functions.put(AdjustContext.RemoveExternalUserId, new AdjustFunction(AdjustContext.RemoveExternalUserId));
         // ios only methods
         functions.put(AdjustContext.TrackAppStoreSubscription, new AdjustFunction(AdjustContext.TrackAppStoreSubscription));
         functions.put(AdjustContext.VerifyAppStorePurchase, new AdjustFunction(AdjustContext.VerifyAppStorePurchase));

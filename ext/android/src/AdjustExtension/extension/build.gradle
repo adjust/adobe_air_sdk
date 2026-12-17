@@ -57,5 +57,5 @@ android {
 
 dependencies {
     compileOnly files('libs/FlashRuntimeExtensions.jar')
-    compileOnly 'com.adjust.sdk:adjust-android:5.8.1'
+    compileOnly 'com.adjust.sdk:adjust-android:5.9.0'
 }

@@ -131,6 +131,18 @@ package com.adjust.sdk {
             trace("Adjust: Adjust.setExternalDeviceIdInDelay called");
         }
 
+        public static function setExternalUserId(externalUserId:String):void {
+            trace("Adjust: Adjust.setExternalUserId called");
+        }
+
+        public static function getExternalUserId(callback:Function):void {
+            trace("Adjust: Adjust.getExternalUserId called");
+        }
+
+        public static function removeExternalUserId():void {
+            trace("Adjust: Adjust.removeExternalUserId called");
+        }
+
         // ios only
 
         public static function trackAppStoreSubscription(adjustAppStoreSubscription:AdjustAppStoreSubscription):void {
