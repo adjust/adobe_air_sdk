@@ -90,6 +90,7 @@ This is the Adobe AIR SDK of Adjust™. You can read more about Adjust™ at [ad
    * [Offline mode](#offline-mode)
    * [Sending from background](#background-sending)
    * [External device ID](#external-device-id)
+   * [External user ID](#external-user-id)
    * [Push token](#push-token)
    * [Disable AdServices information reading](#disable-ad-services)
    * [First session delay](#first-session-delay)
@@ -1709,6 +1710,30 @@ Adjust.initSdk(adjustConfig);
 If you want to use the external device ID in your business analytics, you can pass it as a session callback parameter. See the section on [session callback parameters](#session-callback-params) for more information.
 
 You can import existing external device IDs into Adjust. This ensures that the backend matches future data to your existing device records. If you want to do this, please contact your Adjust representative.
+
+### <a id="external-user-id"></a>External user ID
+
+An external user ID is a custom value that you can assign to a user. To set it, call the `setExternalUserId` method of the `Adjust` class. The value is stored on the device and sent to Adjust with every package until you remove it. It can't be empty.
+
+```actionscript
+Adjust.setExternalUserId("{Your-External-User-Id}");
+```
+
+> **Important**: Make sure this ID is **unique for each user**.
+
+To read the stored value, call the `getExternalUserId` method. The callback gets `null` if the external user ID was never set or was removed.
+
+```actionscript
+Adjust.getExternalUserId(function (externalUserId:String): void {
+    trace("External user ID = " + externalUserId);
+});
+```
+
+To remove the stored value, for example when the user logs out, call the `removeExternalUserId` method:
+
+```actionscript
+Adjust.removeExternalUserId();
+```
 
 ### <a id="push-token"></a>Push token
 
